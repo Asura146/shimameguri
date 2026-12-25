@@ -1,0 +1,21 @@
+# 手元の開発用。DB だけを動かし、Next.js は `npm run dev` で直接動かす。
+name: shimameguri
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: shimameguri
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18 からの保存先。17 までは末尾に /data が付く。
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d shimameguri"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:

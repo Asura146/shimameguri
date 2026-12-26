@@ -84,6 +84,11 @@ jobs:
         run: scripts/smoke-test.sh "$TAG"
       - name: Test the server update script
         run: scripts/test-update.sh "$TAG"
+      - name: Test the database backup script
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends age rclone
+          scripts/test-backup.sh "$TAG"
       # 確かめたものをそのまま置くため、作り直さずに次のジョブへ渡す。
       - if: github.event_name == 'push'
         # bash を明示すると、docker save だけが失敗しても止まる。

@@ -1,0 +1,11 @@
+# イメージに要らないもの、入れてはいけないもの
+.git
+.github
+.next
+node_modules
+coverage
+deploy
+.DS_Store
+*.tsbuildinfo
+# standalone は .env をイメージに写してしまうので、必ず除く
+**/.env*

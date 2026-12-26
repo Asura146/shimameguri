@@ -26,6 +26,13 @@ test "$body" = "{\"status\":\"ok\",\"commit\":\"$IMAGE_TAG\"}"
 
 curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND/"
 
+# 端末に保存するものが1つでも取れないと、圏外で開く準備が全部失敗する。
+curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND/manifest.webmanifest"
+urls=$(curl -fsS --max-time 5 "http://$APP_BIND/sw.js" | grep -oE 'url:"[^"]+"' | cut -d'"' -f2)
+grep -qx / <<<"$urls"
+while read -r url; do curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND$url"; done <<<"$urls"
+echo "offline files: $(wc -l <<<"$urls" | tr -d ' ')"
+
 table=$(compose exec -T db psql -U app -d shimameguri -tAc "select to_regclass('public.events')")
 echo "table: $table"
 test "$table" = events

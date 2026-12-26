@@ -11,16 +11,23 @@ FROM deps AS build
 COPY . .
 RUN npm run build
 
+# 必要な部品だけを1つのファイルにまとめる。node_modules ごと入れると、
+# 中身が同じでも更新のたびに数百MBを取り直すことになる。
+FROM deps AS migrate-build
+COPY src/server/db/migrate.ts ./
+RUN node_modules/.bin/esbuild migrate.ts --bundle --platform=node --target=node24 \
+      --external:pg-native --outfile=dist/migrate.cjs
+
 # マイグレーション用。app を入れ替える前に1回だけ動かす。
-FROM deps AS migrate
+FROM base AS migrate
+ENV NODE_ENV=production
+COPY --from=migrate-build /app/dist/migrate.cjs ./
+COPY drizzle ./drizzle
 ARG COMMIT_SHA=""
 LABEL org.opencontainers.image.source="https://github.com/Asura146/shimameguri" \
       org.opencontainers.image.revision="$COMMIT_SHA"
-ENV NODE_ENV=production
-COPY drizzle.config.ts ./
-COPY drizzle ./drizzle
 USER node
-CMD ["node_modules/.bin/drizzle-kit", "migrate"]
+CMD ["node", "migrate.cjs"]
 
 FROM base AS app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000

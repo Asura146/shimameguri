@@ -1,0 +1,10 @@
+[Unit]
+Description=Update shimameguri from GHCR
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/shimameguri/update.sh
+TimeoutStartSec=20min

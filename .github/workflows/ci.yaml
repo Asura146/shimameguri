@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # main では、イメージを置いている途中で止めない。
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -63,3 +64,69 @@ jobs:
           test -z "$(git status --porcelain drizzle)"
       - run: npm run db:migrate
       - run: npm run build
+
+  image:
+    name: Production images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # PR では仮のマージコミットの番号になる。
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build images
+        run: |
+          for target in app migrate; do
+            docker build --target "$target" --build-arg COMMIT_SHA="$TAG" \
+              -t "ghcr.io/asura146/shimameguri-$target:$TAG" .
+          done
+      - name: Start them as in production
+        run: scripts/smoke-test.sh "$TAG"
+      # 確かめたものをそのまま置くため、作り直さずに次のジョブへ渡す。
+      - if: github.event_name == 'push'
+        # bash を明示すると、docker save だけが失敗しても止まる。
+        shell: bash
+        run: >-
+          docker save
+          "ghcr.io/asura146/shimameguri-app:$TAG"
+          "ghcr.io/asura146/shimameguri-migrate:$TAG"
+          | gzip -1 > "$RUNNER_TEMP/images.tar.gz"
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: images
+          path: ${{ runner.temp }}/images.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Push images to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, build, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # GHCR に書けるのは、main に入ったあとのこのジョブだけにする。
+    permissions:
+      packages: write
+    env:
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: images
+          path: ${{ runner.temp }}
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # サーバは app の main を見て新しい版に気づく。先に両方の番号付きを置き、最後に main を動かす。
+      - name: Push
+        run: |
+          docker load -i "$RUNNER_TEMP/images.tar.gz"
+          for name in app migrate; do
+            docker push "ghcr.io/asura146/shimameguri-$name:$TAG"
+          done
+          for name in migrate app; do
+            docker tag "ghcr.io/asura146/shimameguri-$name:$TAG" "ghcr.io/asura146/shimameguri-$name:main"
+            docker push "ghcr.io/asura146/shimameguri-$name:main"
+          done

@@ -1,0 +1,49 @@
+# 本番用。サーバではこのファイルと .env を同じフォルダに置いて使う。
+name: shimameguri-prod
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: shimameguri
+    # ports は書かない。DB はこの compose の中からだけ使う。
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # 初回の準備中に動く一時的なサーバへ反応しないよう、TCP で確かめる。
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d shimameguri"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: ghcr.io/asura146/shimameguri-migrate:${IMAGE_TAG:?}
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?}@db:5432/shimameguri
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: ghcr.io/asura146/shimameguri-app:${IMAGE_TAG:?}
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?}@db:5432/shimameguri
+    ports:
+      - "${APP_BIND:?}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  pgdata:

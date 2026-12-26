@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 本番用のイメージを deploy/compose.yaml で起動し、応答を確かめる。
+# 使い方: scripts/smoke-test.sh <イメージのタグ(コミット番号)>
+set -euo pipefail
+
+export IMAGE_TAG="${1:?コミット番号を指定する}"
+export APP_BIND="127.0.0.1:${SMOKE_PORT:-3100}"
+export POSTGRES_PASSWORD=smoke-test-only
+
+cd "$(dirname "$0")/.."
+# 名前を分け、終わったときにこの確認用のDBだけを消す。
+compose() { docker compose -p shimameguri-smoke -f deploy/compose.yaml "$@"; }
+finish() {
+  code=$?
+  if [ "$code" -ne 0 ]; then compose logs --no-color --tail 50 || true; fi
+  compose down -v --timeout 5 >/dev/null 2>&1 || true
+  exit "$code"
+}
+trap finish EXIT
+
+compose up -d --wait --wait-timeout 90 --pull missing
+
+body=$(curl -fsS --max-time 5 "http://$APP_BIND/api/health")
+echo "health: $body"
+test "$body" = "{\"status\":\"ok\",\"commit\":\"$IMAGE_TAG\"}"
+
+curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND/"
+
+table=$(compose exec -T db psql -U app -d shimameguri -tAc "select to_regclass('public.events')")
+echo "table: $table"
+test "$table" = events
+
+echo "OK"

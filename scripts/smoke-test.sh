@@ -30,4 +30,10 @@ table=$(compose exec -T db psql -U app -d shimameguri -tAc "select to_regclass('
 echo "table: $table"
 test "$table" = events
 
+# もう一度動かしても、適用済みのものは実行されない。
+compose run --rm --no-deps -T migrate </dev/null
+applied=$(compose exec -T db psql -U app -d shimameguri -tAc "select count(*) from drizzle.__drizzle_migrations")
+echo "migrations: $applied"
+test "$applied" = "$(find drizzle -name '*.sql' | wc -l | tr -d ' ')"
+
 echo "OK"

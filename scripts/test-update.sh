@@ -100,17 +100,25 @@ check_running "別の更新が動いている間は始めない" "$V1"
 release "$BAD_DB"; code=0; run || code=$?
 check "マイグレーションの失敗を失敗として終わる" "$code" 1
 check_running "マイグレーションに失敗したら今の版のまま" "$V1"
-check "失敗を通知する" "$(notices)" 1
+check "開始と失敗を通知する" "$(grep -c '🔄' "$work/notices")/$(grep -c '❌' "$work/notices")" 1/1
 run
-check "同じ失敗を繰り返さない" "$(notices)" 1
+check "同じ失敗を繰り返さない" "$(notices)" 2
 
 release "$BAD_APP"; code=0; run || code=$?
 check "起動の失敗を失敗として終わる" "$code" 1
 check_running "起動に失敗したら前の版に戻る" "$V1"
 check "戻したことを通知する" "$(tail -n 1 "$work/notices" | grep -c '戻した')" 1
 
-release "$V2"; run
+before=$(notices)
+release "$V2"; docker tag "$REPO-migrate:$V2" "$REPO-migrate:kept"; docker rmi "$REPO-migrate:$V2" >/dev/null
+run || true; run || true
+check_running "取得できなければ今の版のまま" "$V1"
+check "やり直しても開始の通知は1回だけ" "$(($(notices) - before))" 1
+docker tag "$REPO-migrate:kept" "$REPO-migrate:$V2"; docker rmi "$REPO-migrate:kept" >/dev/null
+
+run
 check_running "新しい版に入れ替わる" "$V2"
+check "取得できた後は、成功だけを通知する" "$(($(notices) - before))" 2
 check ".env に新しい版が残る" "$(grep IMAGE_TAG "$work/.env")" "IMAGE_TAG=$V2"
 check ".env は他の人が読めない" "$(stat -c %a "$work/.env")" 600
 check "ほかの設定は変わらない" "$(grep -c -e "^APP_BIND=127.0.0.1:$PORT$" -e '^POSTGRES_PASSWORD=test-only$' "$work/.env")" 2

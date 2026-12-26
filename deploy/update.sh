@@ -71,6 +71,7 @@ clean_up() {
 }
 
 fail() { # 失敗した版 通知文
+  rm -f state/announced
   echo "$1" >state/failed
   notify "$2"
   exit 1
@@ -90,6 +91,11 @@ update() {
   fi
 
   log "更新: ${current:0:7} → ${new:0:7}"
+  # 取得に失敗すると次の回にやり直すので、同じ版の開始は1回だけ知らせる。
+  if [ "$new" != "$(cat state/announced 2>/dev/null)" ]; then
+    notify "🔄 しまめぐり: ${current:0:7} → ${new:0:7} の更新を始めた"
+    echo "$new" >state/announced
+  fi
   local name
   for name in app migrate; do
     docker pull -q "$REPO-$name:$new" >/dev/null || { log "$name を取得できなかった"; return 1; }
@@ -103,7 +109,7 @@ update() {
   if start_app "$new"; then
     save_version "$new" || fail "$new" "⚠️ しまめぐり ${new:0:7}: 動いているが .env を書き換えられない"
     echo "$current" >state/previous
-    rm -f state/failed
+    rm -f state/failed state/announced
     notify "✅ しまめぐり: ${current:0:7} → ${new:0:7} に更新"
     clean_up "$new" "$current"
     return 0

@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the shimameguri database every day
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Tokyo
+RandomizedDelaySec=5min
+# 止まっていて逃したときは、起動後に行う。
+Persistent=true
+
+[Install]
+WantedBy=timers.target

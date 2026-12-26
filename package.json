@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3001",
-    "build": "next build",
+    "build": "next build && node scripts/build-sw.mjs",
     "start": "next start -p 3001",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
@@ -41,6 +41,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "serwist": "^9.6.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

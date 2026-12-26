@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // npm run build が作る
+    "public/sw.js",
   ]),
 ]);
 

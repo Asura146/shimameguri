@@ -7,5 +7,6 @@ coverage
 deploy
 .DS_Store
 *.tsbuildinfo
+public/sw.js
 # standalone は .env をイメージに写してしまうので、必ず除く
 **/.env*

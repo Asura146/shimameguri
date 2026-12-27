@@ -55,7 +55,7 @@ echo "login: ok"
 # マイグレーションで入れたテンプレートを使って、イベントを作れる。
 api() { curl -fsS --max-time 5 -H "Cookie: $cookie" -H 'Content-Type: application/json' "$@"; }
 template=$(api "http://$APP_BIND/api/event-templates" | grep -oE '"id":"[^"]+"' | head -n 1 | cut -d'"' -f4)
-event=$(api "http://$APP_BIND/api/events" -d "{\"name\":\"確認用\",\"venue\":\"\",\"memo\":\"\",\"templateId\":\"$template\",\"budget\":null,\"days\":[{\"date\":\"2026-12-30\",\"budget\":null}]}" | cut -d'"' -f4)
+event=$(api "http://$APP_BIND/api/events" -d "{\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"確認用\",\"venue\":\"\",\"memo\":\"\",\"templateId\":\"$template\",\"budget\":null,\"days\":[{\"date\":\"2026-12-30\",\"budget\":null}]}" | cut -d'"' -f4)
 api -o /dev/null "http://$APP_BIND/api/events/$event"
 curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND/events/$event"
 echo "event: ok"

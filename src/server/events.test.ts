@@ -32,7 +32,7 @@ const signUp = async (name: string) => {
     .join("; ");
 };
 
-const input = (changes: object = {}) => ({
+const values = (changes: object = {}) => ({
   name: "冬コミ",
   venue: "東京ビッグサイト",
   memo: "",
@@ -44,6 +44,11 @@ const input = (changes: object = {}) => ({
   ],
   ...changes,
 });
+
+/** 作るときの入力。id は毎回変わる。 */
+const input = (changes: object = {}) => ({ id: crypto.randomUUID(), ...values(changes) });
+/** 作ったばかりのイベントを編集するときの入力。 */
+const edit = (changes: object = {}) => values({ version: 1, ...changes });
 
 const create = async (cookie = owner, changes: object = {}): Promise<string> => {
   const res = await send(cookie, "POST", "/events", input(changes));
@@ -82,6 +87,7 @@ describe("作成と表示", () => {
       venue: "東京ビッグサイト",
       memo: "",
       budget: 50000,
+      version: 1,
       template: { id: templateId, name: "コミケ" },
       days: [
         { id: expect.any(String), date: "2026-12-30", budget: 30000, label: "1日目" },
@@ -112,8 +118,36 @@ describe("作成と表示", () => {
     expect((await send(owner, "POST", "/events", input(changes))).status).toBe(400);
     expect(await db.$count(events)).toBe(0);
     const id = await create();
-    expect((await send(owner, "PUT", `/events/${id}`, input(changes))).status).toBe(400);
+    expect((await send(owner, "PUT", `/events/${id}`, edit(changes))).status).toBe(400);
     expect((await read(id)).name).toBe("冬コミ");
+  });
+});
+
+describe("作成のやり直し", () => {
+  test("同じ ID で続けて送っても、1件だけ作って同じ ID を返す", async () => {
+    const body = input();
+    const results = await Promise.all([1, 2].map(() => send(owner, "POST", "/events", body)));
+    results.push(await send(owner, "POST", "/events", { ...body, name: "やり直し" }));
+    for (const res of results) {
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({ id: body.id });
+    }
+    expect([await db.$count(events), await db.$count(eventMembers), await db.$count(eventDays)]).toEqual([1, 1, 2]);
+    expect((await read(body.id)).name).toBe("冬コミ");
+  });
+
+  test("ほかの人のイベントの ID では作れず、そのイベントも変わらない", async () => {
+    const id = await create();
+    const before = await read(id);
+    const res = await send(stranger, "POST", "/events", { ...input({ name: "乗っ取り" }), id });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "入力した内容を確かめてください" });
+    expect(await read(id)).toEqual(before);
+    expect((await send(stranger, "GET", `/events/${id}`)).status).toBe(404);
+  });
+
+  test("ID が無ければ受け付けない", async () => {
+    expect((await send(owner, "POST", "/events", values())).status).toBe(400);
   });
 });
 
@@ -125,9 +159,9 @@ describe("編集と削除", () => {
       { date: "2026-12-29", budget: null },
       { id: second.id, date: "2027-01-02", budget: 1000 },
     ];
-    expect((await send(owner, "PUT", `/events/${id}`, input({ name: "冬", budget: null, days }))).status).toBe(200);
+    expect((await send(owner, "PUT", `/events/${id}`, edit({ name: "冬", budget: null, days }))).status).toBe(200);
     const event = await read(id);
-    expect(event).toMatchObject({ name: "冬", budget: null });
+    expect(event).toMatchObject({ name: "冬", budget: null, version: 2 });
     expect(event.days).toEqual([
       { id: expect.any(String), date: "2026-12-29", budget: null, label: "1日目" },
       { id: second.id, date: "2027-01-02", budget: 1000, label: "2日目" },
@@ -142,7 +176,7 @@ describe("編集と削除", () => {
       { id: first.id, date: second.date, budget: null },
       { id: second.id, date: first.date, budget: null },
     ];
-    expect((await send(owner, "PUT", `/events/${id}`, input({ days }))).status).toBe(200);
+    expect((await send(owner, "PUT", `/events/${id}`, edit({ days }))).status).toBe(200);
     expect((await read(id)).days.map((day: { id: string }) => day.id)).toEqual([second.id, first.id]);
   });
 
@@ -151,10 +185,29 @@ describe("編集と削除", () => {
     const [day] = (await read(other, stranger)).days;
     const id = await create();
     const days = [{ id: day.id, date: "2030-01-01", budget: 1 }];
-    expect((await send(owner, "PUT", `/events/${id}`, input({ name: "変更", days }))).status).toBe(409);
+    expect((await send(owner, "PUT", `/events/${id}`, edit({ name: "変更", days }))).status).toBe(409);
     expect((await read(id)).name).toBe("冬コミ");
     expect((await read(id)).days).toHaveLength(2);
     expect((await read(other, stranger)).days[0]).toEqual(day);
+  });
+
+  test("ほかの端末で変わった後に、古い画面から保存しても何も変わらない", async () => {
+    const id = await create();
+    const opened = await read(id);
+    const added = [...opened.days, { date: "2027-01-01", budget: null }].map(({ id, date, budget }) => ({ id, date, budget }));
+    expect((await send(owner, "PUT", `/events/${id}`, edit({ name: "先に保存", days: added }))).status).toBe(200);
+    const saved = await read(id);
+    expect(saved.days).toHaveLength(3);
+
+    const stale = edit({ name: "古い画面", version: opened.version, days: added.slice(0, 2) });
+    expect((await send(owner, "PUT", `/events/${id}`, stale)).status).toBe(409);
+    expect(await read(id)).toEqual(saved);
+    expect((await send(owner, "PUT", `/events/${id}`, { ...stale, version: saved.version })).status).toBe(200);
+  });
+
+  test("version の無い保存は受け付けない", async () => {
+    const id = await create();
+    expect((await send(owner, "PUT", `/events/${id}`, values())).status).toBe(400);
   });
 
   test("消すと、開催日とメンバーも消える。ほかのイベントは残る", async () => {
@@ -176,7 +229,7 @@ describe("ほかの人のイベント", () => {
   test.each(["GET", "PUT", "DELETE"])("%s は、無いイベントと同じ応答になり、何も変わらない", async (method) => {
     const id = await create();
     const before = await read(id);
-    const body = method === "PUT" ? input({ name: "乗っ取り" }) : undefined;
+    const body = method === "PUT" ? edit({ name: "乗っ取り" }) : undefined;
     const others = await send(stranger, method, `/events/${id}`, body);
     const missing = await send(stranger, method, "/events/00000000-0000-4000-8000-000000000000", body);
     expect([others.status, missing.status]).toEqual([404, 404]);

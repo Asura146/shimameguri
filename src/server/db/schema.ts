@@ -113,6 +113,8 @@ export const events = pgTable(
     /** イベント全体の予算(円)。null は決めていない。開催日ごとの予算とは別に決める。 */
     budget: integer(),
     memo: text().notNull().default(""),
+    /** 保存のたびに1増える。古い画面からの保存で、ほかの端末の変更を消さないために使う。 */
+    version: integer().notNull().default(1),
     createdAt,
     updatedAt,
   },

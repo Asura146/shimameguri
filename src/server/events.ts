@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
@@ -10,7 +10,7 @@ import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VEN
 
 const budget = z.int().min(0).max(BUDGET_MAX).nullable();
 
-const eventInput = z.object({
+const eventValues = z.object({
   name: z.string().trim().min(1).max(EVENT_NAME_MAX),
   venue: z.string().trim().max(VENUE_MAX),
   memo: z.string().trim().max(MEMO_MAX),
@@ -34,9 +34,15 @@ const eventInput = z.object({
     }),
 });
 
-const validInput = zValidator("json", eventInput, (result, c) => {
-  if (!result.success) return c.json({ error: "入力した内容を確かめてください" }, 400);
-});
+/** id は画面が決める。応答が届かずにやり直しても、同じイベントが2つできないようにする。 */
+const createInput = eventValues.extend({ id: z.uuid() });
+/** version は、画面を開いたときのもの。 */
+const updateInput = eventValues.extend({ version: z.int() });
+
+const validJson = <T extends z.ZodType>(schema: T) =>
+  zValidator("json", schema, (result, c) => {
+    if (!result.success) return c.json({ error: "入力した内容を確かめてください" }, 400);
+  });
 
 /** 日付の順に並べ、「1日目」などの呼び方を付ける。 */
 const withLabels = <T extends { date: string }>(days: T[]) =>
@@ -44,7 +50,8 @@ const withLabels = <T extends { date: string }>(days: T[]) =>
 
 const dayColumns = { id: eventDays.id, date: eventDays.date, budget: eventDays.budget };
 
-class UnknownDay extends Error {}
+/** 画面を開いた後に、イベントが変わっていた。 */
+class Conflict extends Error {}
 
 async function templateExists(db: Database, id: string) {
   return (await db.$count(eventTemplates, eq(eventTemplates.id, id))) > 0;
@@ -91,7 +98,7 @@ export function eventRoutes(getDb: () => Database) {
         rows.map((row) => ({ ...row, dates: days.filter((day) => day.eventId === row.id).map((day) => day.date) })),
       );
     })
-    .post("/", validInput, async (c) => {
+    .post("/", validJson(createInput), async (c) => {
       const db = getDb();
       const { days, ...values } = c.req.valid("json");
       if (days.some((day) => day.id) || !(await templateExists(db, values.templateId))) {
@@ -102,11 +109,21 @@ export function eventRoutes(getDb: () => Database) {
         const [event] = await tx
           .insert(events)
           .values({ ...values, ownerId: userId })
+          .onConflictDoNothing({ target: events.id })
           .returning({ id: events.id });
+        if (!event) {
+          // やり直しなら、前に作ったものを返す。ほかの人のものなら、あることも教えない。
+          const [existing] = await tx
+            .select({ id: events.id })
+            .from(events)
+            .where(and(eq(events.id, values.id), eq(events.ownerId, userId)));
+          return existing?.id;
+        }
         await tx.insert(eventMembers).values({ eventId: event.id, userId, role: "owner" });
         await tx.insert(eventDays).values(days.map(({ date, budget }) => ({ eventId: event.id, date, budget })));
         return event.id;
       });
+      if (!id) return c.json({ error: "入力した内容を確かめてください" }, 400);
       return c.json({ id }, 201);
     })
     .get("/:eventId", async (c) => {
@@ -119,6 +136,7 @@ export function eventRoutes(getDb: () => Database) {
           venue: events.venue,
           budget: events.budget,
           memo: events.memo,
+          version: events.version,
           template: { id: eventTemplates.id, name: eventTemplates.name },
         })
         .from(events)
@@ -129,17 +147,22 @@ export function eventRoutes(getDb: () => Database) {
       const days = await db.select(dayColumns).from(eventDays).where(eq(eventDays.eventId, eventId));
       return c.json({ ...event, days: withLabels(days) });
     })
-    .put("/:eventId", validInput, async (c) => {
+    .put("/:eventId", validJson(updateInput), async (c) => {
       const db = getDb();
       const eventId = c.req.param("eventId");
-      const { days, ...values } = c.req.valid("json");
+      const { days, version, ...values } = c.req.valid("json");
       if (!(await templateExists(db, values.templateId))) {
         return c.json({ error: "入力した内容を確かめてください" }, 400);
       }
       try {
         await db.transaction(async (tx) => {
           // 先にイベントの行を書き換えてロックし、同時に保存されても開催日が混ざらないようにする。
-          await tx.update(events).set(values).where(eq(events.id, eventId));
+          const saved = await tx
+            .update(events)
+            .set({ ...values, version: sql`${events.version} + 1` })
+            .where(and(eq(events.id, eventId), eq(events.version, version)))
+            .returning({ id: events.id });
+          if (saved.length === 0) throw new Conflict();
           const keep = days.flatMap((day) => day.id ?? []);
           await tx.delete(eventDays).where(and(eq(eventDays.eventId, eventId), notInArray(eventDays.id, keep)));
           for (const { id, date, budget } of days) {
@@ -152,12 +175,12 @@ export function eventRoutes(getDb: () => Database) {
               .set({ date, budget })
               .where(and(eq(eventDays.id, id), eq(eventDays.eventId, eventId)))
               .returning({ id: eventDays.id });
-            if (updated.length === 0) throw new UnknownDay();
+            if (updated.length === 0) throw new Conflict();
           }
         });
       } catch (error) {
-        if (!(error instanceof UnknownDay)) throw error;
-        return c.json({ error: "開催日がほかの端末で変わっています。開き直してください" }, 409);
+        if (!(error instanceof Conflict)) throw error;
+        return c.json({ error: "イベントがほかの端末で変わっています。開き直してください" }, 409);
       }
       return c.json({ id: eventId });
     })

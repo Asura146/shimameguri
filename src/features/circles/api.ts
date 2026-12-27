@@ -1,6 +1,7 @@
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { loadEvent } from "@/features/events/api";
-import { loadPurchases } from "@/features/purchases/api";
+import { type EventDetail, loadEvent } from "@/features/events/api";
+import { refreshSaved } from "@/features/offline/saved-events";
+import { loadPurchases, type Purchase } from "@/features/purchases/api";
 import { api, remove, save } from "@/lib/api-client";
 
 const circlesApi = api.events[":eventId"].circles;
@@ -14,16 +15,27 @@ type UpdateInput = InferRequestType<typeof circleApi.$put>["json"];
 /** 登録と編集で同じ、画面で入力する部分。 */
 export type CircleValues = Omit<CreateInput, "id">;
 
-/** 一覧の画面に要るものをまとめて読む。イベントが見つからなければ null。 */
-export async function loadCircles(eventId: string) {
+export type LoadedEvent = { event: EventDetail; exhibits: ListedExhibit[]; purchases: Purchase[] };
+/** サークルの画面に出す内容。保存した一覧からも作れるよう、編集にだけ使う version は除く。 */
+export type CircleView = { event: EventDetail; circle: Omit<CircleDetail, "version">; purchases: Purchase[] };
+
+/** 一覧の画面に要るものをまとめて読み、ダウンロード済みなら端末の内容も替える。イベントが見つからなければ null。 */
+export async function loadCircles(eventId: string): Promise<LoadedEvent | null> {
   const [event, res, purchases] = await Promise.all([
     loadEvent(eventId),
     circlesApi.$get({ param: { eventId } }),
     loadPurchases(eventId),
   ]);
-  if (!event || !purchases) return null;
+  // 端末への保存は待たない。失敗しても、画面には読んだ内容を出せる。
+  const refresh = (data: LoadedEvent | null) => void refreshSaved(eventId, data).catch(() => {});
+  if (!event || !purchases) {
+    refresh(null);
+    return null;
+  }
   if (!res.ok) throw new Error("サークルの一覧を読めない");
-  return { event, exhibits: await res.json(), purchases };
+  const data = { event, exhibits: await res.json(), purchases };
+  refresh(data);
+  return data;
 }
 
 /** useLoad に渡せるよう、2つの ID を1つの文字列にする。 */

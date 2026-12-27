@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-type State<T> =
+export type State<T> =
   | { status: "loading" | "missing" | "failed" }
   /** stale は、読み直しに失敗して前の内容を出していること。 */
   | { status: "ready"; data: T; stale: boolean };
@@ -27,8 +27,9 @@ export function discardLoaded(...loads: unknown[]) {
 /**
  * API から読む。画面に戻ったときと、アプリが表に出たときに読み直し、その間は前に読んだものを出しておく。
  * load はコンポーネントの外で作った関数を渡す(毎回作ると、読み込みを繰り返してしまう)。
+ * readSaved は端末に保存した内容を読む関数。渡すと、API の応答を待つ間と、読めなかったときに使う。
  */
-export function useLoad<A, T>(load: Load<A, T>, arg: A) {
+export function useLoad<A, T>(load: Load<A, T>, arg: A, readSaved?: Load<A, T>) {
   const generation = useSyncExternalStore(
     subscribe,
     () => generations.get(load) ?? 0,
@@ -42,23 +43,36 @@ export function useLoad<A, T>(load: Load<A, T>, arg: A) {
 
   useEffect(() => {
     let stopped = false;
+    const saved = async () => (await readSaved?.(arg).catch(() => null)) ?? null;
+    // 保存や削除のあとは、保存した内容のほうが古いので、読み直せなかったときにだけ使う。
+    if (generation === 0) {
+      saved().then((data) => {
+        if (stopped || data === null) return;
+        setLoaded((previous) =>
+          previous.generation === generation && previous.state.status === "loading"
+            ? { generation, state: { status: "ready", data, stale: false } }
+            : previous,
+        );
+      });
+    }
     load(arg).then(
       (data) => {
         if (stopped) return;
         setLoaded({ generation, state: data === null ? { status: "missing" } : { status: "ready", data, stale: false } });
       },
-      () => {
+      async () => {
+        const data = await saved();
         if (stopped) return;
-        setLoaded(({ generation: previous, state }) => ({
-          generation,
-          state: previous === generation && state.status === "ready" ? { ...state, stale: true } : { status: "failed" },
-        }));
+        setLoaded(({ generation: previous, state }) => {
+          if (previous === generation && state.status === "ready") return { generation, state: { ...state, stale: true } };
+          return { generation, state: data === null ? { status: "failed" } : { status: "ready", data, stale: true } };
+        });
       },
     );
     return () => {
       stopped = true;
     };
-  }, [load, arg, generation, attempt]);
+  }, [load, readSaved, arg, generation, attempt]);
 
   useEffect(() => {
     const reload = () => {

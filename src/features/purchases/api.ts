@@ -7,7 +7,10 @@ const purchaseApi = eventApi.purchases[":purchaseId"];
 
 /** 購入と、その頒布物。 */
 export type Purchase = InferResponseType<typeof eventApi.purchases.$get, 200>[number];
-export type PurchaseRecord = InferRequestType<typeof purchaseApi.$put>["json"];
+type RecordInput = InferRequestType<typeof purchaseApi.$put>["json"];
+/** 画面で記録する部分。 */
+export type PurchaseRecord = Pick<RecordInput, "status" | "paidAmount">;
+export type PurchaseState = Pick<Purchase, "status" | "paidAmount" | "recordedAt">;
 type CreateInput = InferRequestType<typeof eventApi.items.$post>["json"];
 type UpdateInput = InferRequestType<typeof itemApi.$put>["json"];
 /** 登録と編集で同じ、画面で入力する部分。 */
@@ -31,5 +34,24 @@ export const updateItem = (eventId: string, itemId: string, json: UpdateInput) =
 export const deleteItem = (eventId: string, itemId: string) =>
   remove("頒布物", () => itemApi.$delete({ param: { eventId, itemId } }));
 
-export const recordPurchase = (eventId: string, purchaseId: string, json: PurchaseRecord) =>
-  save("頒布物", () => purchaseApi.$put({ param: { eventId, purchaseId }, json }));
+/** rejected は、送り直しても通らないこと。failed は、通信できないかログインが切れていて、後で送り直せること。 */
+type Sent =
+  | { result: "saved"; saved: PurchaseRecord & { recordedAt: string } }
+  | { result: "rejected" }
+  | { result: "failed" };
+
+/** 端末での記録をサーバへ送る。saved は、サーバに残った内容。ほかの端末の記録のこともある。 */
+export async function recordPurchase(eventId: string, purchaseId: string, json: RecordInput): Promise<Sent> {
+  try {
+    const res = await purchaseApi.$put({ param: { eventId, purchaseId }, json });
+    if (res.ok) {
+      const { status, paidAmount, recordedAt } = await res.json();
+      return { result: "saved", saved: { status, paidAmount, recordedAt: recordedAt ?? json.recordedAt } };
+    }
+    // 会場の Wi-Fi のログイン画面や、途中のサーバのエラー画面で、記録を失わないようにする。
+    const isFromApp = res.headers.get("Content-Type")?.includes("application/json");
+    return { result: isFromApp && [400, 404].includes(res.status) ? "rejected" : "failed" };
+  } catch {
+    return { result: "failed" };
+  }
+}

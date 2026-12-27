@@ -1,0 +1,36 @@
+import { Dexie, type Table } from "dexie";
+import type { LoadedEvent } from "@/features/circles/api";
+import type { PurchaseState } from "@/features/purchases/api";
+
+/** 「当日用ダウンロード」で端末に保存した、イベント1つ分の内容。 */
+export type SavedEvent = { userId: string; eventId: string; savedAt: number; data: LoadedEvent };
+
+/** この端末で記録した、購入状況と支払額。購入ごとに最後の1件だけを持つ。 */
+export type RecordEntry = PurchaseState & {
+  userId: string;
+  eventId: string;
+  purchaseId: string;
+  /** 同期できなかったときに、どれのことかを伝えるため。 */
+  title: string;
+  recordedAt: string;
+  /** 記録したときに知っていた記録の日時。サーバが、知らずに重なった記録と見分ける。 */
+  seen: string[];
+  /**
+   * waiting は同期待ち、rejected は頒布物が消されているなどで断られたもの。
+   * synced は同期済み。同期の前に読み始めた古い一覧が後から届いても、記録が戻って見えないように少し残す。
+   */
+  state: "waiting" | "synced" | "rejected";
+  syncedAt?: number;
+};
+
+type OfflineDb = Dexie & {
+  events: Table<SavedEvent, [string, string]>;
+  records: Table<RecordEntry, [string, string]>;
+};
+
+/** 1台を何人かで使っても混ざらないよう、どちらもログインしている人ごとに分ける。 */
+export const db = new Dexie("shimameguri") as OfflineDb;
+db.version(1).stores({
+  events: "[userId+eventId], userId",
+  records: "[userId+purchaseId], userId, [userId+eventId], [userId+state]",
+});

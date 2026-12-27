@@ -17,7 +17,7 @@ import {
   updateEvent,
 } from "./api";
 import { formatYen, nextDate, parseYen } from "./format";
-import { selectDay } from "./selected-day";
+import { forgetDay } from "./selected-day";
 import { discardLoaded } from "./use-load";
 
 /** 入力中の開催日。key は画面の中で行を見分けるためだけに使う。 */
@@ -110,7 +110,7 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
       return;
     }
     discardLoaded(loadEvents, loadEvent, loadCircles);
-    selectDay(target.id, null);
+    forgetDay(target.id);
     leave("/");
   };
 

@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import type { FormEvent } from "react";
 import { inputClass } from "@/components/form-parts";
 import { formatYen, parseYen } from "@/features/events/format";
 import { BUDGET_MAX } from "@/server/event-rules";
 import { PURCHASE_STATUSES } from "@/server/item-rules";
-import { type Purchase, type PurchaseRecord, recordPurchase } from "./api";
+import type { Purchase, PurchaseRecord } from "./api";
+import { AmountText } from "./amount-text";
 import { KIND_LABELS, PRIORITY_LABELS, STATUS_LABELS } from "./labels";
 import { plannedAmount } from "./summary";
+import { useRecord } from "./use-record";
 
 /** 頒布物1つ。購入状況と支払額を、その場で記録できる。 */
 export function PurchaseRow({
@@ -23,28 +25,9 @@ export function PurchaseRow({
   /** 記録できたあとに呼ぶ。読み直して、集計にも反映させる。 */
   onRecorded: () => void;
 }) {
-  const { item, qty, priority, updatedAt } = purchase;
-  // 読み直しが終わるまでは、記録した内容を出しておく。updatedAt が変われば、読み直したものに替わる。
-  const [recorded, setRecorded] = useState<(PurchaseRecord & { before: string }) | null>(null);
-  const { status, paidAmount } = recorded?.before === updatedAt ? recorded : purchase;
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
+  const { item, priority } = purchase;
+  const { status, paidAmount, sending, error, setError, record } = useRecord(eventId, purchase, onRecorded);
   const amount = plannedAmount(purchase);
-
-  const record = async (change: PurchaseRecord) => {
-    const previous = recorded;
-    setError("");
-    setSending(true);
-    setRecorded({ ...change, before: updatedAt });
-    const result = await recordPurchase(eventId, purchase.id, change);
-    setSending(false);
-    if ("error" in result) {
-      setRecorded(previous);
-      setError(result.error);
-      return;
-    }
-    onRecorded();
-  };
 
   const savePaid = (submit: FormEvent<HTMLFormElement>) => {
     submit.preventDefault();
@@ -62,11 +45,7 @@ export function PurchaseRow({
             {KIND_LABELS[item.kind]}・{PRIORITY_LABELS[priority]}
           </p>
           <p className="text-sm">
-            {amount === null
-              ? `価格未入力 × ${qty}`
-              : qty === 1
-                ? formatYen(amount)
-                : `${formatYen(item.price)} × ${qty} = ${formatYen(amount)}`}
+            <AmountText purchase={purchase} />
           </p>
         </div>
         <Link

@@ -4,9 +4,9 @@ import { useSyncExternalStore } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SavedParams } from "@/features/events/event-params";
 import { parseSavedPath } from "./saved-path";
-import { CircleScreen, EventScreen, PurchasesScreen, TodayScreen } from "./screens";
+import { CircleScreen, EventScreen, ImpulseScreen, PurchasesScreen, TodayScreen } from "./screens";
 
-const SCREENS = { event: EventScreen, circle: CircleScreen, today: TodayScreen, purchases: PurchasesScreen };
+const SCREENS = { event: EventScreen, circle: CircleScreen, today: TodayScreen, purchases: PurchasesScreen, impulse: ImpulseScreen };
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener("popstate", onChange);

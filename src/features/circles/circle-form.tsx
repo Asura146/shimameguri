@@ -242,7 +242,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       {circle && (
         <DeleteButton
           title={`「${circle.name}」を削除しますか?`}
-          description="すべての開催日から削除します。登録した頒布物と購入の記録も消えます。元に戻せません。"
+          description="すべての開催日から削除します。登録した頒布物と購入の記録も消えます(突発購入の記録は残ります)。元に戻せません。"
           disabled={sending}
           onDelete={() => remove(circle)}
         >

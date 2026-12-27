@@ -3,6 +3,7 @@ import { BackLink } from "@/components/back-link";
 import { CirclePage } from "@/features/circles/circle-detail";
 import { EventBackLink } from "@/features/circles/circle-editor";
 import { EventHome } from "@/features/events/event-home";
+import { ImpulsePage, TodayBackLink } from "@/features/impulse/impulse-page";
 import { PurchaseListPage } from "@/features/purchases/purchase-list";
 import { TodayListPage } from "@/features/today/today-list";
 
@@ -39,5 +40,11 @@ export const TodayScreen = () => (
 export const PurchasesScreen = () => (
   <Screen back={<EventBackLink />} title="購入リスト">
     <PurchaseListPage />
+  </Screen>
+);
+
+export const ImpulseScreen = () => (
+  <Screen back={<TodayBackLink />} title="突発購入">
+    <ImpulsePage />
   </Screen>
 );

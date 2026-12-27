@@ -145,7 +145,7 @@ export function ItemForm({
       {item && (
         <DeleteButton
           title={`「${item.title}」を削除しますか?`}
-          description="購入の記録も消えます。元に戻せません。"
+          description="購入の記録も消えます(突発購入の記録は残ります)。元に戻せません。"
           disabled={sending}
           onDelete={() => remove(item)}
         >

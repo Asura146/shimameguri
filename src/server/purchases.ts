@@ -6,6 +6,7 @@ import type { Database } from "./db";
 import { exhibits, items, purchases } from "./db/schema";
 import { BUDGET_MAX } from "./event-rules";
 import { ITEM_KINDS, ITEM_TITLE_MAX, PRICE_MAX, PRIORITIES, PURCHASE_STATUSES, QTY_MAX } from "./item-rules";
+import { resolveRecord } from "./record-rules";
 import { INVALID, validJson } from "./valid-json";
 
 const itemValues = z.object({
@@ -27,6 +28,9 @@ const recordInput = z
     status: z.enum(PURCHASE_STATUSES),
     /** 払った合計。買っていないのに支払額だけが残らないようにする。 */
     paidAmount: z.int().min(0).max(BUDGET_MAX).nullable(),
+    /** 端末で記録した日時と、そのとき知っていた記録の日時。使い方は record-rules.ts を見る。 */
+    recordedAt: z.iso.datetime(),
+    seen: z.array(z.iso.datetime()).max(1000),
   })
   .refine(({ status, paidAmount }) => status === "bought" || paidAmount === null);
 
@@ -46,6 +50,7 @@ const readPurchases = (db: Database, eventId: string, where?: SQL) =>
       priority: purchases.priority,
       status: purchases.status,
       paidAmount: purchases.paidAmount,
+      recordedAt: purchases.recordedAt,
       updatedAt: purchases.updatedAt,
       item: {
         id: items.id,
@@ -81,21 +86,41 @@ export function purchaseRoutes(getDb: () => Database) {
   return (
     new Hono<UserEnv>()
       .get("/:eventId/purchases", async (c) => c.json(await readPurchases(getDb(), c.req.param("eventId"))))
-      /** 購入状況と支払額を記録する。同じ購入を続けて記録したら、後のものが残る。 */
+      /**
+       * 購入状況と支払額を記録する。圏外で記録したものは、通信が戻ってから届く。
+       * ほかの端末の記録を残すこともあるので、保存されている内容を返す。
+       */
       .put("/:eventId/purchases/:purchaseId", validJson(recordInput), async (c) => {
         const db = getDb();
         const purchaseId = z.uuid().safeParse(c.req.param("purchaseId"));
         if (!purchaseId.success) return c.json(PURCHASE_NOT_FOUND, 404);
+        const { status, paidAmount, recordedAt, seen } = c.req.valid("json");
         const eventItems = db
           .select({ id: items.id })
           .from(items)
           .where(inArray(items.exhibitId, inEvent(c.req.param("eventId"))));
-        const [saved] = await db
-          .update(purchases)
-          .set(c.req.valid("json"))
-          .where(and(eq(purchases.id, purchaseId.data), inArray(purchases.itemId, eventItems)))
-          .returning({ id: purchases.id });
-        return saved ? c.json(saved) : c.json(PURCHASE_NOT_FOUND, 404);
+        const result = await db.transaction(async (tx) => {
+          // 2台から同時に届いても、1件ずつ比べる。
+          const [saved] = await tx
+            .select({
+              status: purchases.status,
+              paidAmount: purchases.paidAmount,
+              recordedAt: purchases.recordedAt,
+            })
+            .from(purchases)
+            .where(and(eq(purchases.id, purchaseId.data), inArray(purchases.itemId, eventItems)))
+            .for("update");
+          if (!saved) return null;
+          const next = resolveRecord(
+            { ...saved, recordedAt: saved.recordedAt?.getTime() ?? null },
+            { status, paidAmount, recordedAt: Date.parse(recordedAt), seen: seen.map((date) => Date.parse(date)) },
+          );
+          if (!next) return saved;
+          const values = { ...next, recordedAt: new Date(next.recordedAt) };
+          await tx.update(purchases).set(values).where(eq(purchases.id, purchaseId.data));
+          return values;
+        });
+        return result ? c.json({ id: purchaseId.data, ...result }) : c.json(PURCHASE_NOT_FOUND, 404);
       })
       /** 頒布物を、自分が買うものとして登録する。 */
       .post("/:eventId/items", validJson(createInput), async (c) => {

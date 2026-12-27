@@ -78,8 +78,20 @@ const create = async (changes: object = {}) => {
   return body;
 };
 const list = async () => (await send(owner, "GET", `${mine.path}/purchases`)).json();
-const record = (id: string, status: string, paidAmount: number | null = null) =>
-  send(owner, "PUT", `${mine.path}/purchases/${id}`, { status, paidAmount });
+/** 端末の時計。記録のたびに1分進める。 */
+let clock = Date.parse("2026-12-30T10:00:00.000Z");
+const recordInput = (status: string, paidAmount: number | null = null, seen: string[] = []) => ({
+  status,
+  paidAmount,
+  recordedAt: new Date((clock += 60_000)).toISOString(),
+  seen,
+});
+/** 今の記録を見たうえで、新しく記録する。 */
+const record = async (id: string, status: string, paidAmount: number | null = null) => {
+  const saved = (await list()).find((row: { id: string }) => row.id === id);
+  const input = recordInput(status, paidAmount, saved?.recordedAt ? [saved.recordedAt] : []);
+  return send(owner, "PUT", `${mine.path}/purchases/${id}`, input);
+};
 
 beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_URL", ORIGIN);
@@ -113,6 +125,7 @@ describe("頒布物の登録", () => {
         priority: "must",
         status: "planned",
         paidAmount: null,
+        recordedAt: null,
         updatedAt: expect.any(String),
         item: { id, exhibitId: mine.exhibitIds[0], title: "新刊", kind: "new", price: 500, version: 1 },
       },
@@ -214,6 +227,47 @@ describe("購入の記録", () => {
   });
 });
 
+describe("圏外で記録したものが遅れて届いたとき", () => {
+  const put = (id: string, input: object) => send(owner, "PUT", `${mine.path}/purchases/${id}`, input);
+
+  test("購入済は、それを知らずに記録した未購入では消えず、残した内容が返る", async () => {
+    const { purchaseId } = await create();
+    const bought = recordInput("bought", 900);
+    await put(purchaseId, bought);
+    const kept = { id: purchaseId, status: "bought", paidAmount: 900, recordedAt: bought.recordedAt };
+    const res = await put(purchaseId, recordInput("planned"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(kept);
+    expect((await list())[0]).toMatchObject(kept);
+    // 頒布物を編集しても、記録の新しさは変わらない。
+    const [{ item }] = await list();
+    await send(owner, "PUT", `${mine.path}/items/${item.id}`, { ...values({ qty: 3 }), version: item.version });
+    expect((await list())[0]).toMatchObject(kept);
+    // 購入済を見たうえでなら、未購入に戻せる。
+    await put(purchaseId, recordInput("planned", null, [bought.recordedAt]));
+    expect((await list())[0]).toMatchObject({ status: "planned", paidAmount: null });
+  });
+
+  test("先に記録したものが後から届いても、後の記録を残す", async () => {
+    const { purchaseId } = await create();
+    const early = recordInput("sold_out");
+    const late = recordInput("bought", 900);
+    await put(purchaseId, late);
+    await put(purchaseId, early);
+    expect((await list())[0]).toMatchObject({ status: "bought", paidAmount: 900, recordedAt: late.recordedAt });
+  });
+
+  test("同じ記録を送り直しても変わらず、日時の無い記録は受け付けない", async () => {
+    const { purchaseId } = await create();
+    const input = recordInput("bought", 900);
+    await put(purchaseId, input);
+    const before = await list();
+    expect((await put(purchaseId, input)).status).toBe(200);
+    expect(await list()).toEqual(before);
+    expect((await put(purchaseId, { status: "planned", paidAmount: null })).status).toBe(400);
+  });
+});
+
 describe("サークルとイベントを変えたとき", () => {
   const putCircle = (exhibits: object[]) =>
     send(owner, "PUT", `${mine.path}/circles/${mine.circleId}`, { ...mine.circle, exhibits, version: 1 });
@@ -245,7 +299,7 @@ describe("ほかの人のイベント", () => {
     const before = await list();
     const theirs = await createEvent(stranger);
     const update = { ...values(), version: 1 };
-    const paid = { status: "bought", paidAmount: 1 };
+    const paid = recordInput("bought", 1);
     for (const path of [mine.path, theirs.path]) {
       expect((await send(stranger, "PUT", `${path}/items/${id}`, { ...update, exhibitId: theirs.exhibitIds[0] })).status).toBe(404);
       expect((await send(stranger, "DELETE", `${path}/items/${id}`)).status).toBe(404);

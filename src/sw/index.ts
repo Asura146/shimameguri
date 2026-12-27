@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 // 端末側で動く Service Worker。`npm run build` の最後に public/sw.js へまとめる。
-import { NavigationRoute, Serwist, type PrecacheEntry } from "serwist";
-import { openPage } from "./open-page";
+import { NavigationRoute, Route, Serwist, type PrecacheEntry } from "serwist";
+import { parseSavedPath, SAVED_PAGE } from "@/features/offline/saved-path";
+import { openData, openPage, TIMEOUT } from "./open-page";
 
 /** 端末に保存するファイルの一覧。scripts/build-sw.mjs が埋め込む。 */
 declare const PRECACHE: PrecacheEntry[];
@@ -20,11 +21,17 @@ serwist.routes.get("GET")?.unshift(
   new NavigationRoute(
     ({ request, url }) =>
       openPage(url.pathname, {
-        saved: (pathname) => serwist.matchPrecache(pathname),
+        // イベントの画面は、どれも同じ1つの画面で代わりをする。データは端末内DBから出す。
+        saved: (pathname) => serwist.matchPrecache(parseSavedPath(pathname) ? SAVED_PAGE : pathname),
         fromNetwork: () => fetch(request),
-        timeout: 3000,
+        timeout: TIMEOUT,
       }),
     { denylist: [/^\/api\//] },
+  ),
+  new Route(
+    ({ request, url, sameOrigin }) =>
+      sameOrigin && request.headers.get("RSC") === "1" && parseSavedPath(url.pathname) !== null,
+    ({ request }) => openData(() => fetch(request), TIMEOUT),
   ),
 );
 

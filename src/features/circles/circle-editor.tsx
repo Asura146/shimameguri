@@ -3,13 +3,14 @@
 import { useParams, useRouter } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { loadEvent } from "@/features/events/api";
+import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus } from "@/features/events/load-status";
 import { useLoad } from "@/features/events/use-load";
 import { circleKey, loadCircle } from "./api";
 import { CircleForm } from "./circle-form";
 
 export function EventBackLink() {
-  const { eventId } = useParams<{ eventId: string }>();
+  const { eventId } = useEventParams();
   return <BackLink href={`/events/${eventId}`}>イベント</BackLink>;
 }
 

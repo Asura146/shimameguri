@@ -6,7 +6,7 @@ import path from "node:path";
 import { build } from "esbuild";
 
 /** 圏外でも開ける画面。誰が開いても同じ中身のもの(ビルド時に作られる画面)だけを書く。 */
-const PAGES = { "/": "index", "/offline": "offline" };
+const PAGES = { "/": "index", "/saved": "saved", "/offline": "offline" };
 /** 端末への保存に時間がかかりすぎないようにする上限。 */
 const MAX_TOTAL_MB = 5;
 

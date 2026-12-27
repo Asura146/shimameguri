@@ -14,17 +14,14 @@ export function TodayRow({
   eventId,
   purchase,
   onRecord,
-  onRecorded,
 }: {
   eventId: string;
   purchase: Purchase;
   /** 記録を始めるときに呼ぶ。 */
   onRecord: () => void;
-  /** 記録できたあとに呼ぶ。 */
-  onRecorded: () => void;
 }) {
-  const { item, priority } = purchase;
-  const { status, paidAmount, sending, error, record } = useRecord(eventId, purchase, onRecorded);
+  const { item, priority, status, paidAmount } = purchase;
+  const { recording, error, record } = useRecord(eventId, purchase);
 
   const change = (next: Purchase["status"]) => {
     onRecord();
@@ -42,12 +39,12 @@ export function TodayRow({
       </div>
       {status === "planned" ? (
         <div className="grid grid-cols-2 gap-3">
-          <Button aria-label={`${item.title}を購入済にする`} disabled={sending} onClick={() => change("bought")} size="lg">
+          <Button aria-label={`${item.title}を購入済にする`} disabled={recording} onClick={() => change("bought")} size="lg">
             {STATUS_LABELS.bought}
           </Button>
           <Button
             aria-label={`${item.title}を売切にする`}
-            disabled={sending}
+            disabled={recording}
             onClick={() => change("sold_out")}
             variant="outline"
             size="lg"
@@ -68,7 +65,7 @@ export function TodayRow({
           </p>
           <Button
             aria-label={`${item.title}を未購入に戻す`}
-            disabled={sending}
+            disabled={recording}
             onClick={() => change("planned")}
             variant="link"
             className="min-h-16 px-2"

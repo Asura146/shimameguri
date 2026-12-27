@@ -23,6 +23,7 @@ import {
 import { formatYen, nextDate, parseYen } from "./format";
 import { forgetDay } from "./selected-day";
 import { discardLoaded } from "./use-load";
+import { forgetEvent } from "@/features/offline/saved-events";
 
 /** 入力中の開催日。key は画面の中で行を見分けるためだけに使う。 */
 type DayRow = { key: number; id?: string; date: string; budget: string };
@@ -114,6 +115,8 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
     }
     discardLoaded(loadEvents, loadEvent, loadCircles);
     forgetDay(target.id);
+    // 消せなくても、次に開いたときに見つからないと分かれば消える。
+    void forgetEvent(target.id).catch(() => {});
     leave("/");
   };
 

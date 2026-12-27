@@ -21,16 +21,13 @@ export function PurchaseRow({
   eventId,
   circleId,
   purchase,
-  onRecorded,
 }: {
   eventId: string;
   circleId: string;
   purchase: Purchase;
-  /** 記録できたあとに呼ぶ。読み直して、集計にも反映させる。 */
-  onRecorded: () => void;
 }) {
-  const { item, priority } = purchase;
-  const { status, paidAmount, sending, error, setError, record } = useRecord(eventId, purchase, onRecorded);
+  const { item, priority, status, paidAmount } = purchase;
+  const { recording, error, setError, record } = useRecord(eventId, purchase);
   const amount = plannedAmount(purchase);
 
   const savePaid = (submit: FormEvent<HTMLFormElement>) => {
@@ -63,7 +60,7 @@ export function PurchaseRow({
       <NativeSelect
         aria-label={`${item.title}の購入状況`}
         value={status}
-        disabled={sending}
+        disabled={recording}
         onChange={(change) => {
           const next = change.target.value as PurchaseRecord["status"];
           // 支払額は予定の金額で埋めておき、違ったときだけ直してもらう。
@@ -85,9 +82,9 @@ export function PurchaseRow({
             defaultValue={paidAmount?.toString()}
             inputMode="numeric"
             placeholder="未入力"
-            disabled={sending}
+            disabled={recording}
           />
-          <Button type="submit" variant="outline" disabled={sending}>
+          <Button type="submit" variant="outline" disabled={recording}>
             支払額を保存
           </Button>
         </form>

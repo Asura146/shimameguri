@@ -7,6 +7,9 @@ export type PageSources = {
   timeout: number;
 };
 
+/** 通信を待つ時間(ミリ秒)。 */
+export const TIMEOUT = 3000;
+
 export const OFFLINE_PAGE = "/offline";
 
 /**
@@ -15,6 +18,15 @@ export const OFFLINE_PAGE = "/offline";
  */
 const isUnreachable = (status: number) =>
   (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+
+/**
+ * アプリの中で画面を移るときのデータを取る。返ってこなければ見切りをつけて失敗にする。
+ * 失敗すると Next.js が画面を開き直すので、保存してある画面に切り替わる。
+ */
+export async function openData(fromNetwork: () => Promise<Response>, timeout: number): Promise<Response> {
+  const giveUp = new Promise<Response>((resolve) => setTimeout(() => resolve(Response.error()), timeout));
+  return Promise.race([fromNetwork().catch(() => Response.error()), giveUp]);
+}
 
 /**
  * 画面を開く。通信できれば必ず新しいものを出し、できなければ保存してあるものを出す。

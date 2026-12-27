@@ -1,0 +1,77 @@
+import { readCurrentUser } from "@/features/auth/current-user";
+import { recordPurchase } from "@/features/purchases/api";
+import { db, type RecordEntry } from "./db";
+import { applyRecords } from "./records";
+
+/** 同期済みの記録を残しておく時間。読み込みの待ち時間の上限より、十分に長くする。 */
+const KEEP_SYNCED = 24 * 60 * 60 * 1000;
+
+type Sent = Awaited<ReturnType<typeof recordPurchase>>;
+
+/** 送った結果を端末に反映する。サーバがほかの端末の記録を残したときは、その内容に替わる。 */
+async function settle(entry: RecordEntry, sent: Extract<Sent, { result: "saved" | "rejected" }>) {
+  const key: [string, string] = [entry.userId, entry.purchaseId];
+  await db.transaction("rw", db.events, db.records, async () => {
+    const current = await db.records.get(key);
+    if (!current) return;
+    // 送っている間に、もう一度記録していた。新しいほうは次に送る。
+    if (current.recordedAt !== entry.recordedAt) {
+      const isMine =
+        sent.result === "saved" && sent.saved.status === entry.status && sent.saved.paidAmount === entry.paidAmount;
+      if (isMine) await db.records.update(key, { seen: [...current.seen, sent.saved.recordedAt] });
+      return;
+    }
+    if (sent.result === "rejected") {
+      await db.records.update(key, { state: "rejected" });
+      return;
+    }
+    const synced: RecordEntry = { ...current, ...sent.saved, state: "synced", syncedAt: Date.now() };
+    await db.records.put(synced);
+    const saved = await db.events.get([entry.userId, entry.eventId]);
+    if (saved) {
+      const purchases = applyRecords(saved.data.purchases, [synced]);
+      await db.events.put({ ...saved, data: { ...saved.data, purchases } });
+    }
+  });
+}
+
+/** 同期待ちの記録を、記録した順に送る。通信できないかログインが切れていたら、残りは次の機会に送る。 */
+export async function sendWaiting(userId: string, send: typeof recordPurchase = recordPurchase) {
+  await db.records
+    .where("[userId+state]")
+    .equals([userId, "synced"])
+    .filter(({ syncedAt = 0 }) => syncedAt < Date.now() - KEEP_SYNCED)
+    .delete();
+  const waiting = await db.records.where("[userId+state]").equals([userId, "waiting"]).sortBy("recordedAt");
+  for (const entry of waiting) {
+    const { status, paidAmount, recordedAt, seen } = entry;
+    const sent = await send(entry.eventId, entry.purchaseId, { status, paidAmount, recordedAt, seen });
+    if (sent.result === "failed") return;
+    await settle(entry, sent);
+  }
+}
+
+let running: Promise<void> | null = null;
+let again = false;
+
+/** 同期する。重ねて呼ばれたら1つずつ動かし、途中で増えた記録も送る。 */
+export function syncRecords(): Promise<void> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    try {
+      do {
+        again = false;
+        const userId = readCurrentUser()?.id;
+        if (userId) await sendWaiting(userId);
+      } while (again);
+    } catch {
+      // 端末内DBを使えないとき。記録は残っているので、次の機会にやり直す。
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}

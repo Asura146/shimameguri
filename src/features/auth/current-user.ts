@@ -37,6 +37,9 @@ export function parseUser(saved: string | null): CurrentUser | null {
   }
 }
 
+/** 画面の外(同期や端末内DBの読み書き)で使う。 */
+export const readCurrentUser = () => parseUser(localStorage.getItem(KEY));
+
 /** undefined は「まだ分からない」(サーバで作った画面を、端末が受け取った直後)。null はログインしていない。 */
 export function useCurrentUser(): CurrentUser | null | undefined {
   const saved = useSyncExternalStore(

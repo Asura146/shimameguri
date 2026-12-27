@@ -5,8 +5,10 @@ import { useParams } from "next/navigation";
 import type { EventDetail } from "@/features/events/api";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
-import { useLoad } from "@/features/events/use-load";
-import { type CircleDetail, circleKey, loadCircle } from "./api";
+import { discardLoaded, useLoad } from "@/features/events/use-load";
+import type { Purchase } from "@/features/purchases/api";
+import { PurchaseRow } from "@/features/purchases/purchase-row";
+import { type CircleDetail, circleKey, loadCircle, loadCircles } from "./api";
 import { SpaceText } from "./space-text";
 
 export function CirclePage() {
@@ -18,12 +20,28 @@ export function CirclePage() {
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
-      <Detail {...state.data} />
+      <Detail
+        {...state.data}
+        onRecorded={() => {
+          discardLoaded(loadCircles);
+          retry();
+        }}
+      />
     </>
   );
 }
 
-function Detail({ event, circle }: { event: EventDetail; circle: CircleDetail }) {
+function Detail({
+  event,
+  circle,
+  purchases,
+  onRecorded,
+}: {
+  event: EventDetail;
+  circle: CircleDetail;
+  purchases: Purchase[];
+  onRecorded: () => void;
+}) {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -57,6 +75,7 @@ function Detail({ event, circle }: { event: EventDetail; circle: CircleDetail })
       <ul aria-label="配置" className="flex flex-col gap-3">
         {circle.exhibits.map((exhibit) => {
           const day = event.days.find(({ id }) => id === exhibit.dayId);
+          const rows = purchases.filter(({ item }) => item.exhibitId === exhibit.id);
           return (
             <li key={exhibit.id} className="flex flex-col gap-1 rounded-xl bg-white p-4 shadow-sm">
               {day && (
@@ -70,6 +89,21 @@ function Detail({ event, circle }: { event: EventDetail; circle: CircleDetail })
               </span>
               {exhibit.visitOrder !== null && <span>巡回順: {exhibit.visitOrder}</span>}
               {exhibit.memo && <p className="break-words whitespace-pre-wrap">{exhibit.memo}</p>}
+              {rows.length > 0 && (
+                <ul aria-label="頒布物" className="mt-2 flex flex-col">
+                  {rows.map((purchase) => (
+                    <li key={purchase.id} className="border-t border-foreground/20 py-3">
+                      <PurchaseRow eventId={event.id} circleId={circle.id} purchase={purchase} onRecorded={onRecorded} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Link
+                href={`/events/${event.id}/circles/${circle.id}/items/new?exhibit=${exhibit.id}`}
+                className="mt-2 flex min-h-12 items-center justify-center rounded-xl border border-foreground/40 font-bold"
+              >
+                頒布物を追加
+              </Link>
             </li>
           );
         })}

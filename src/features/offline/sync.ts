@@ -1,7 +1,9 @@
 import { readCurrentUser } from "@/features/auth/current-user";
+import { sendImpulse } from "@/features/impulse/api";
 import { recordPurchase } from "@/features/purchases/api";
-import { db, type RecordEntry } from "./db";
+import { db, type ImpulseEntry, type RecordEntry } from "./db";
 import { applyRecords } from "./records";
+import { savedData } from "./saved-events";
 
 /** 同期済みの記録を残しておく時間。読み込みの待ち時間の上限より、十分に長くする。 */
 const KEEP_SYNCED = 24 * 60 * 60 * 1000;
@@ -51,6 +53,41 @@ export async function sendWaiting(userId: string, send: typeof recordPurchase = 
   }
 }
 
+/** 突発購入を送った結果を、端末に反映する。 */
+async function settleImpulse(entry: ImpulseEntry, sent: Extract<Awaited<ReturnType<typeof sendImpulse>>, { result: "saved" | "rejected" }>) {
+  const key: [string, string] = [entry.userId, entry.id];
+  await db.transaction("rw", db.events, db.impulses, async () => {
+    // イベントの削除などで、送っている間に端末から消えていた。
+    if (!(await db.impulses.get(key))) return;
+    if (sent.result === "rejected") {
+      await db.impulses.update(key, { state: "rejected" });
+      return;
+    }
+    await db.impulses.update(key, { state: "synced", syncedAt: Date.now() });
+    const saved = await db.events.get([entry.userId, entry.eventId]);
+    if (!saved) return;
+    const data = savedData(saved);
+    if (data.impulses.some(({ id }) => id === entry.id)) return;
+    await db.events.put({ ...saved, data: { ...data, impulses: [...data.impulses, sent.saved] } });
+  });
+}
+
+/** 同期待ちの突発購入を、記録した順に送る。やり直し方は sendWaiting と同じ。 */
+export async function sendWaitingImpulses(userId: string, send: typeof sendImpulse = sendImpulse) {
+  await db.impulses
+    .where("[userId+state]")
+    .equals([userId, "synced"])
+    .filter(({ syncedAt = 0 }) => syncedAt < Date.now() - KEEP_SYNCED)
+    .delete();
+  const waiting = await db.impulses.where("[userId+state]").equals([userId, "waiting"]).sortBy("recordedAt");
+  for (const entry of waiting) {
+    const { id, place, amount, dayId, recordedAt } = entry;
+    const sent = await send(entry.eventId, { id, place, amount, dayId, recordedAt });
+    if (sent.result === "failed") return;
+    await settleImpulse(entry, sent);
+  }
+}
+
 let running: Promise<void> | null = null;
 let again = false;
 
@@ -65,7 +102,10 @@ export function syncRecords(): Promise<void> {
       do {
         again = false;
         const userId = readCurrentUser()?.id;
-        if (userId) await sendWaiting(userId);
+        if (userId) {
+          await sendWaiting(userId);
+          await sendWaitingImpulses(userId);
+        }
       } while (again);
     } catch {
       // 端末内DBを使えないとき。記録は残っているので、次の機会にやり直す。

@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -10,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { ITEM_KINDS, PRIORITIES, PURCHASE_STATUSES } from "../item-rules";
+import { ITEM_KINDS, PRIORITIES, PURCHASE_SOURCES, PURCHASE_STATUSES } from "../item-rules";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true })
@@ -235,15 +237,16 @@ export const items = pgTable(
 
 /**
  * 購入。頒布物を登録すると、自分が買うものとして1件できる。
+ * リストに無いものをその場で買った「突発購入」も、頒布物の無い購入としてここに入れる。
  * 圏外でも記録できるよう、ID は端末で作る。
  */
 export const purchases = pgTable(
   "purchases",
   {
     id: uuid().primaryKey(),
-    itemId: uuid()
-      .notNull()
-      .references(() => items.id, { onDelete: "cascade" }),
+    source: text({ enum: PURCHASE_SOURCES }).notNull().default("planned"),
+    /** 買う予定の頒布物。突発購入では null にし、後から紐づけたものは linkedItemId に入れる。 */
+    itemId: uuid().references(() => items.id, { onDelete: "cascade" }),
     /** 買う人。いまは登録した人だけ。 */
     assigneeId: uuid()
       .notNull()
@@ -258,8 +261,30 @@ export const purchases = pgTable(
      * updatedAt は頒布物の編集やサーバに届いた時刻でも変わるので、記録の新しさには使えない。
      */
     recordedAt: timestamp({ withTimezone: true }),
+    // --- ここから version までは、突発購入だけで使う。数量は1、優先度は want で固定する ---
+    eventId: uuid().references(() => events.id, { onDelete: "cascade" }),
+    /** 買った日。その開催日が外されたら null になる。配置に紐づけたら、配置の開催日を優先する。 */
+    dayId: uuid().references(() => eventDays.id, { onDelete: "set null" }),
+    /** 入力されたままの、サークル名かスペース番号。 */
+    place: text(),
+    /** 後から紐づけた配置と頒布物。払った記録なので、紐づけた先が消されても購入は残す。 */
+    exhibitId: uuid().references(() => exhibits.id, { onDelete: "set null" }),
+    linkedItemId: uuid().references(() => items.id, { onDelete: "set null" }),
+    /** 編集のたびに1増える。使い方は events と同じ。 */
+    version: integer().notNull().default(1),
     createdAt,
     updatedAt,
   },
-  (table) => [index().on(table.itemId), index().on(table.assigneeId)],
+  (table) => [
+    index().on(table.itemId),
+    index().on(table.assigneeId),
+    index().on(table.eventId),
+    index().on(table.dayId),
+    index().on(table.exhibitId),
+    index().on(table.linkedItemId),
+    check(
+      "purchases_source_check",
+      sql`(${table.source} = 'planned' and ${table.itemId} is not null) or (${table.source} = 'impulse' and ${table.itemId} is null and ${table.eventId} is not null and ${table.place} is not null and ${table.paidAmount} is not null)`,
+    ),
+  ],
 );

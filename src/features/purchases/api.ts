@@ -1,5 +1,5 @@
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { api, remove, save } from "@/lib/api-client";
+import { api, isRefused, remove, save } from "@/lib/api-client";
 
 const eventApi = api.events[":eventId"];
 const itemApi = eventApi.items[":itemId"];
@@ -48,9 +48,7 @@ export async function recordPurchase(eventId: string, purchaseId: string, json: 
       const { status, paidAmount, recordedAt } = await res.json();
       return { result: "saved", saved: { status, paidAmount, recordedAt: recordedAt ?? json.recordedAt } };
     }
-    // 会場の Wi-Fi のログイン画面や、途中のサーバのエラー画面で、記録を失わないようにする。
-    const isFromApp = res.headers.get("Content-Type")?.includes("application/json");
-    return { result: isFromApp && [400, 404].includes(res.status) ? "rejected" : "failed" };
+    return { result: isRefused(res) ? "rejected" : "failed" };
   } catch {
     return { result: "failed" };
   }

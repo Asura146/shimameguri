@@ -2,20 +2,38 @@ import { readCurrentUser } from "@/features/auth/current-user";
 import type { CircleView, LoadedEvent } from "@/features/circles/api";
 import type { EventSummary } from "@/features/events/api";
 import { today } from "@/features/events/format";
-import { db } from "./db";
+import { db, type SavedEvent } from "./db";
+import { applyImpulses } from "./impulses";
 import { applyRecords } from "./records";
+
+/** 突発購入を足す前の版で保存したものには、impulses と readAt が無い。 */
+export const savedData = ({ data }: SavedEvent): LoadedEvent => ({
+  ...data,
+  impulses: data.impulses ?? [],
+  readAt: data.readAt ?? 0,
+});
 
 /** 読んだ内容を端末に保存する。読んでいる間に同期した記録があれば、それも反映する。 */
 export async function saveEvent(userId: string, data: LoadedEvent) {
   const eventId = data.event.id;
-  await db.transaction("rw", db.events, db.records, async () => {
+  await db.transaction("rw", db.events, db.records, db.impulses, async () => {
     const synced = await db.records
       .where("[userId+eventId]")
       .equals([userId, eventId])
       .filter(({ state }) => state === "synced")
       .toArray();
     const purchases = applyRecords(data.purchases, synced);
-    await db.events.put({ userId, eventId, savedAt: Date.now(), data: { ...data, purchases } });
+    const syncedImpulses = await db.impulses
+      .where("[userId+eventId]")
+      .equals([userId, eventId])
+      .filter(({ state }) => state === "synced")
+      .toArray();
+    await db.events.put({
+      userId,
+      eventId,
+      savedAt: Date.now(),
+      data: { ...applyImpulses(data, syncedImpulses), purchases },
+    });
   });
 }
 
@@ -33,19 +51,21 @@ export async function forgetEvent(eventId: string) {
   if (!userId) return;
   await db.events.delete([userId, eventId]);
   await db.records.where("[userId+eventId]").equals([userId, eventId]).delete();
+  await db.impulses.where("[userId+eventId]").equals([userId, eventId]).delete();
 }
 
 /** ログアウトしたあとに呼ぶ。その人の内容を端末に残さない。 */
 export async function forgetUser(userId: string) {
   await db.events.where({ userId }).delete();
   await db.records.where({ userId }).delete();
+  await db.impulses.where({ userId }).delete();
 }
 
 /** 以下は、圏外で API の代わりに読むもの。保存していなければ null を返す。 */
 export async function readSavedCircles(eventId: string): Promise<LoadedEvent | null> {
   const userId = readCurrentUser()?.id;
   const saved = userId ? await db.events.get([userId, eventId]) : undefined;
-  return saved?.data ?? null;
+  return saved ? savedData(saved) : null;
 }
 
 export async function readSavedCircle(key: string): Promise<CircleView | null> {
@@ -58,6 +78,7 @@ export async function readSavedCircle(key: string): Promise<CircleView | null> {
     event: saved.event,
     circle: { ...exhibits[0].circle, exhibits },
     purchases: saved.purchases.filter(({ item }) => exhibitIds.includes(item.exhibitId)),
+    impulses: saved.impulses.filter(({ exhibitId }) => exhibitId !== null && exhibitIds.includes(exhibitId)),
   };
 }
 

@@ -26,6 +26,13 @@ function errorFor(status: number, target: string, action: string) {
   return errors[status] ?? `${action}できませんでした。時間をおいて試してください`;
 }
 
+/**
+ * アプリのサーバに、送り直しても通らないと断られたか。
+ * 会場の Wi-Fi のログイン画面や、途中のサーバのエラー画面で、端末の記録を失わないように見分ける。
+ */
+export const isRefused = ({ headers, status }: { headers: Headers; status: number }) =>
+  [400, 404].includes(status) && headers.get("Content-Type")?.includes("application/json") === true;
+
 /** status は、サーバから断られたときだけ入る。 */
 export type SaveResult = { id: string } | { error: string; status?: number };
 

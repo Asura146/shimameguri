@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { useEventParams } from "@/features/events/event-params";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
+import { ImpulseRow } from "@/features/impulse/impulse-list";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircle } from "@/features/offline/use-records";
 import { PurchaseRow } from "@/features/purchases/purchase-row";
@@ -27,7 +28,7 @@ export function CirclePage() {
   );
 }
 
-function Detail({ event, circle, purchases }: CircleView) {
+function Detail({ event, circle, purchases, impulses }: CircleView) {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -63,6 +64,7 @@ function Detail({ event, circle, purchases }: CircleView) {
         {circle.exhibits.map((exhibit) => {
           const day = event.days.find(({ id }) => id === exhibit.dayId);
           const rows = purchases.filter(({ item }) => item.exhibitId === exhibit.id);
+          const linked = impulses.filter(({ exhibitId }) => exhibitId === exhibit.id);
           return (
             <li key={exhibit.id}>
               <Card className="gap-1 px-4">
@@ -82,6 +84,21 @@ function Detail({ event, circle, purchases }: CircleView) {
                     {rows.map((purchase) => (
                       <li key={purchase.id} className="border-t py-3">
                         <PurchaseRow eventId={event.id} circleId={circle.id} purchase={purchase} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {linked.length > 0 && (
+                  <ul aria-label="突発購入" className="mt-2 flex flex-col">
+                    {linked.map((impulse) => (
+                      <li key={impulse.id} className="border-t py-3">
+                        <ImpulseRow
+                          eventId={event.id}
+                          impulse={impulse}
+                          detail={["突発購入", purchases.find(({ item }) => item.id === impulse.itemId)?.item.title]
+                            .filter(Boolean)
+                            .join("・")}
+                        />
                       </li>
                     ))}
                   </ul>

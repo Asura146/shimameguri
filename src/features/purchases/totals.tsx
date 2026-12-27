@@ -5,6 +5,8 @@ import type { ListedExhibit } from "@/features/circles/api";
 import type { EventDetail } from "@/features/events/api";
 import { formatYen } from "@/features/events/format";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { impulsesInDay } from "@/features/impulse/in-day";
+import type { Impulse } from "@/features/impulse/api";
 import type { Purchase } from "./api";
 import { summarize } from "./summary";
 
@@ -13,14 +15,19 @@ export function Totals({
   event,
   exhibits,
   purchases,
+  impulses,
 }: {
   event: EventDetail;
   exhibits: ListedExhibit[];
   purchases: Purchase[];
+  impulses: Impulse[];
 }) {
   const day = useSelectedDay(event);
   const exhibitIds = new Set(exhibits.filter(({ dayId }) => !day || dayId === day.id).map(({ id }) => id));
-  const total = summarize(purchases.filter(({ item }) => exhibitIds.has(item.exhibitId)));
+  const total = summarize(
+    purchases.filter(({ item }) => exhibitIds.has(item.exhibitId)),
+    impulsesInDay(impulses, event.days, day),
+  );
   // 1日だけのイベントでは、どちらか決めてあるほうの予算を出す。
   const budget = !day ? event.budget : event.days.length === 1 ? (day.budget ?? event.budget) : day.budget;
   return (
@@ -36,6 +43,12 @@ export function Totals({
           <dd className="text-xl font-bold">{formatYen(total.paid)}</dd>
           {total.unknownPaid > 0 && <dd className="text-sm">ほか支払額未入力 {total.unknownPaid}件</dd>}
         </div>
+        {total.impulse > 0 && (
+          <div className="col-span-2 flex gap-2 text-sm">
+            <dt>うち突発購入</dt>
+            <dd className="font-bold">{formatYen(total.impulse)}</dd>
+          </div>
+        )}
         {budget !== null && (
           <div className="col-span-2 mt-1 flex gap-2 text-sm">
             <dt>予算</dt>

@@ -12,6 +12,7 @@ import { DaySwitch } from "@/features/events/day-switch";
 import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { ImpulseList } from "@/features/impulse/impulse-list";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
 import { PURCHASE_STATUSES } from "@/server/item-rules";
@@ -35,7 +36,7 @@ export function PurchaseListPage() {
   );
 }
 
-function List({ event, exhibits, purchases }: LoadedEvent) {
+function List({ event, exhibits, purchases, impulses }: LoadedEvent) {
   const day = useSelectedDay(event);
   const [sort, setSort] = useState<SortKey>("space");
   const [status, setStatus] = useState<Purchase["status"] | "">("");
@@ -106,6 +107,9 @@ function List({ event, exhibits, purchases }: LoadedEvent) {
           </section>
         );
       })}
+      {(status === "" || status === "bought") && (
+        <ImpulseList event={event} exhibits={exhibits} purchases={purchases} impulses={impulses} />
+      )}
     </>
   );
 }

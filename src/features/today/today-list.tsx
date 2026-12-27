@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { LoadedEvent } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
@@ -42,6 +43,9 @@ function List({ event, exhibits, purchases }: LoadedEvent) {
           {left > 0 ? `未購入 ${left}件` : "未購入の頒布物はありません"}
         </p>
       </SyncStatus>
+      <Link href={`/events/${event.id}/impulse`} className={buttonVariants({ variant: "outline" })}>
+        突発購入を記録
+      </Link>
       {days.map(({ id, label }) => {
         const inDay = groups.filter(({ exhibit }) => exhibit.dayId === id);
         if (inDay.length === 0) return null;

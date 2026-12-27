@@ -4,14 +4,18 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { formatYen } from "@/features/events/format";
 import { discardRejected } from "./records";
 import { syncRecords } from "./sync";
-import { useRecords } from "./use-records";
+import { useImpulseEntries, useRecords } from "./use-records";
 
 /** 同期待ちがある間、送り直す間隔。 */
 const RETRY_INTERVAL = 30_000;
 
-export const useWaitingCount = () => (useRecords() ?? []).filter(({ state }) => state === "waiting").length;
+export function useWaitingCount() {
+  const entries = [...(useRecords() ?? []), ...(useImpulseEntries() ?? [])];
+  return entries.filter(({ state }) => state === "waiting").length;
+}
 
 /**
  * 記録を送るきっかけを受け持つ。画面には、断られた記録があるときだけ知らせを出す。
@@ -20,7 +24,15 @@ export const useWaitingCount = () => (useRecords() ?? []).filter(({ state }) => 
 export function RecordSync() {
   const userId = useCurrentUser()?.id;
   const waiting = useWaitingCount() > 0;
-  const rejected = (useRecords() ?? []).filter(({ state }) => state === "rejected");
+  const records = useRecords() ?? [];
+  const impulses = useImpulseEntries() ?? [];
+  const rejected = [
+    ...records.filter(({ state }) => state === "rejected").map(({ title }) => title),
+    // 払った記録なので、書き留められるよう金額も出す。
+    ...impulses
+      .filter(({ state }) => state === "rejected")
+      .map(({ place, amount }) => `突発購入「${place}」${formatYen(amount)}`),
+  ];
 
   useEffect(() => {
     if (!userId) return;
@@ -44,7 +56,7 @@ export function RecordSync() {
     <Alert role="alert" className="mx-auto mt-3 flex w-[calc(100%-3rem)] max-w-md items-center justify-between gap-4 border-destructive">
       <AlertDescription className="min-w-0 break-words text-foreground">
         次の記録は同期できませんでした。ほかの端末で消された可能性があります:
-        {rejected.map(({ title }) => title).join("、")}
+        {rejected.join("、")}
       </AlertDescription>
       <Button variant="link" size="inline" onClick={() => discardRejected(userId)}>
         閉じる

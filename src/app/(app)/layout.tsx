@@ -1,4 +1,3 @@
-import { AccountBar } from "@/features/auth/account-bar";
 import { RequireLogin } from "@/features/auth/require-login";
 
 /**
@@ -6,10 +5,5 @@ import { RequireLogin } from "@/features/auth/require-login";
  * 圏外でも開けるよう、画面は誰が開いても同じものにし、その人のデータは API から取る。
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
-  return (
-    <RequireLogin>
-      <AccountBar />
-      {children}
-    </RequireLogin>
-  );
+  return <RequireLogin>{children}</RequireLogin>;
 }

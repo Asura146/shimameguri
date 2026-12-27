@@ -10,6 +10,7 @@ import { type CircleDetail, loadCircle, loadCircles } from "@/features/circles/a
 import type { EventDetail } from "@/features/events/api";
 import { formatDate, formatYen, parseYen } from "@/features/events/format";
 import { discardLoaded } from "@/features/events/use-load";
+import { ImageField, useImageField } from "@/features/images/image-field";
 import { ITEM_KINDS, ITEM_TITLE_MAX, PRICE_MAX, PRIORITIES, QTY_MAX } from "@/server/item-rules";
 import { createItem, deleteItem, type ItemValues, type Purchase, updateItem } from "./api";
 import { KIND_LABELS, PRIORITY_LABELS } from "./labels";
@@ -34,6 +35,7 @@ export function ItemForm({
   const circleHref = `/events/${event.id}/circles/${circle.id}`;
   // やり直しても同じ頒布物になるよう、フォームごとに1回だけ決める。
   const [newIds] = useState(() => ({ id: crypto.randomUUID(), purchaseId: crypto.randomUUID() }));
+  const image = useImageField(event.id, "item", item?.imageId ?? null);
   const [error, setError] = useState("");
   const [alreadyCreated, setAlreadyCreated] = useState(false);
   const { sending, setSending, leave } = useSending();
@@ -67,6 +69,13 @@ export function ItemForm({
     setError("");
     setAlreadyCreated(false);
     setSending(true);
+    // 画像を先に送る理由は、サークルの編集(circle-form.tsx)と同じ。
+    const imageError = item && (await image.apply(item.id));
+    if (imageError) {
+      setSending(false);
+      setError(imageError);
+      return;
+    }
     const result = item
       ? await updateItem(event.id, item.id, { ...input, version: item.version })
       : await createItem(event.id, { ...input, ...newIds });
@@ -78,6 +87,12 @@ export function ItemForm({
       } else {
         setError(result.error);
       }
+      return;
+    }
+    const newImageError = !item && (await image.apply(newIds.id));
+    if (newImageError) {
+      setSending(false);
+      setError(`頒布物は登録しました。${newImageError}(もう一度「登録する」を押すと、画像だけを送り直します)`);
       return;
     }
     discardLoaded(loadCircles, loadCircle);
@@ -135,6 +150,7 @@ export function ItemForm({
           </NativeSelectOption>
         ))}
       </SelectField>
+      <ImageField label="画像" field={image} eventId={event.id} />
       <FieldError>{error}</FieldError>
       {alreadyCreated && (
         <AlreadyCreated href={circleHref} linkText="サークルの画面で確かめる">

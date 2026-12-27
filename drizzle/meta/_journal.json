@@ -36,6 +36,13 @@
       "when": 1798340569057,
       "tag": "0004_event_version",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798346474161,
+      "tag": "0005_circles",
+      "breakpoints": true
     }
   ]
 }

@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { Field, SubmitButton } from "@/components/form-parts";
 import { NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/server/account-rules";
 import { authClient } from "./client";
 import { saveCurrentUser } from "./current-user";
-import { Field, SubmitButton } from "./form-parts";
 import { useSkipIfLoggedIn } from "./use-skip-if-logged-in";
 
 const messageFor = (status: number) => {

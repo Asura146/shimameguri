@@ -116,7 +116,7 @@ describe("突発購入の記録", () => {
     const late = await create({ place: " しま屋 ", recordedAt: "2026-12-30T02:00:00.000Z" });
     const early = await create({ amount: 0 });
     const me = await (await send(owner, "GET", "/me")).json();
-    const saved = { assigneeId: me.id, version: 1, exhibitId: null, itemId: null };
+    const saved = { assigneeId: me.id, version: 1, exhibitId: null, itemId: null, imageId: null };
     expect(await list()).toEqual([
       { ...early, ...saved },
       { ...late, ...saved, place: "しま屋" },

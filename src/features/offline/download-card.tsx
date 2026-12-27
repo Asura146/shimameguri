@@ -23,13 +23,15 @@ export function DownloadCard({ eventId }: { eventId: string }) {
   }, [userId, eventId]);
   const waiting = useWaitingCount();
   const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
 
   const download = async () => {
     setError("");
     setSaving(true);
-    setError((await downloadEvent(eventId)) ?? "");
+    setError((await downloadEvent(eventId, (done, total) => setProgress(`(画像 ${done}/${total})`))) ?? "");
     setSaving(false);
+    setProgress("");
   };
 
   return (
@@ -37,10 +39,10 @@ export function DownloadCard({ eventId }: { eventId: string }) {
       <p role="status" className="text-sm">
         {savedAt
           ? `圏外でも開けます(${formatTime(savedAt)} に保存)`
-          : "前の日までに保存しておくと、圏外でも当日リストを開いて記録できます。"}
+          : "前の日までに保存しておくと、圏外でも当日リストを開いて記録できます。頒布物を登録したサークルのお品書きも見られます。"}
       </p>
       <Button variant="outline" onClick={download} disabled={saving || savedAt === undefined}>
-        {saving ? "保存しています…" : savedAt ? "もう一度保存する" : "当日用ダウンロード"}
+        {saving ? `保存しています…${progress}` : savedAt ? "もう一度保存する" : "当日用ダウンロード"}
       </Button>
       <FieldError>{error}</FieldError>
       {waiting > 0 && <SyncStatus />}

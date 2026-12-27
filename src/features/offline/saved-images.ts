@@ -1,0 +1,87 @@
+import type { LoadedEvent } from "@/features/circles/api";
+import { fetchImage } from "@/features/images/api";
+import { IMAGE_SIZES, type ImageSize } from "@/server/image-rules";
+import { db } from "./db";
+
+type Wanted = { imageId: string; size: ImageSize };
+
+/**
+ * 圏外でも見られるようにする画像。
+ * お品書きの原寸は大きいので、頒布物を登録した配置の分だけにする。一覧に出すアイコンは全部入れる。
+ */
+export function imagesToSave({ exhibits, purchases, impulses }: Pick<LoadedEvent, "exhibits" | "purchases" | "impulses">): Wanted[] {
+  const buying = new Set(purchases.map(({ item }) => item.exhibitId));
+  const both = (imageId: string | null | undefined): Wanted[] =>
+    imageId ? IMAGE_SIZES.map((size) => ({ imageId, size })) : [];
+  const icons = new Set(exhibits.flatMap(({ circle }) => circle.iconImageId ?? []));
+  return [
+    ...exhibits.filter(({ id }) => buying.has(id)).flatMap(({ menuImageIds }) => (menuImageIds ?? []).flatMap(both)),
+    ...purchases.flatMap(({ item }) => both(item.imageId)),
+    ...[...icons].map((imageId) => ({ imageId, size: "thumb" as const })),
+    ...impulses.flatMap(({ imageId }) => both(imageId)),
+  ];
+}
+
+const keyOf = ({ imageId, size }: Wanted) => `${imageId}/${size}`;
+
+async function save(
+  userId: string,
+  data: LoadedEvent,
+  onImage: (done: number, total: number) => void,
+  fetchOne: typeof fetchImage,
+): Promise<number> {
+  const eventId = data.event.id;
+  const wanted = imagesToSave(data);
+  const wantedKeys = new Set(wanted.map(keyOf));
+  const inEvent = () => db.images.where("[userId+eventId]").equals([userId, eventId]);
+  // 中身まで読むと重いので、キーだけを比べる。
+  const saved = (await inEvent().primaryKeys()).map(([, imageId, size]) => ({ imageId, size }));
+  // この端末で付けた写真は、読んだ一覧にまだ無いことがあるので残す。
+  const photos = await db.photos.where("[userId+eventId]").equals([userId, eventId]).toArray();
+  const keep = new Set(photos.map(({ imageId }) => imageId));
+  await db.images.bulkDelete(
+    saved
+      .filter((image) => !wantedKeys.has(keyOf(image)) && !keep.has(image.imageId))
+      .map(({ imageId, size }) => [userId, imageId, size]),
+  );
+
+  const savedKeys = new Set(saved.map(keyOf));
+  const missing = wanted.filter((image) => !savedKeys.has(keyOf(image)));
+  // 画面には枚数で伝えるので、原寸とサムネイルを1枚と数える。
+  const count = (images: Wanted[]) => new Set(images.map(({ imageId }) => imageId)).size;
+  const total = count(missing);
+  for (const [index, { imageId, size }] of missing.entries()) {
+    onImage(total - count(missing.slice(index)), total);
+    try {
+      const blob = await fetchOne(eventId, imageId, size);
+      if (!blob) continue;
+      const image = { userId, eventId, imageId, size, type: blob.type, data: await blob.arrayBuffer() };
+      await db.transaction("rw", db.events, db.images, async () => {
+        // 読んでいる間にログアウトしたか、イベントを消していたら、端末に残さない。
+        if (await db.events.get([userId, eventId])) await db.images.put(image);
+      });
+    } catch {
+      // 圏外か容量不足なので、続けても同じ。次に開いたときに、足りない分から続ける。
+      return count(missing.slice(index));
+    }
+  }
+  if (total > 0) onImage(total, total);
+  return 0;
+}
+
+let last: Promise<unknown> = Promise.resolve();
+
+/**
+ * ダウンロードしたイベントの画像を、足りない分だけ端末に保存し、使わなくなったものを消す。
+ * 保存できなかった枚数を返す。重ねて呼ばれたら1つずつ動かし、同じ画像を二重に読まないようにする。
+ */
+export function saveImages(
+  userId: string,
+  data: LoadedEvent,
+  onImage: (done: number, total: number) => void = () => {},
+  fetchOne: typeof fetchImage = fetchImage,
+): Promise<number> {
+  const result = last.then(() => save(userId, data, onImage, fetchOne));
+  last = result.catch(() => {});
+  return result;
+}

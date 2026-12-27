@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/card";
 import { useEventParams } from "@/features/events/event-params";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
+import { MenuImages } from "@/features/images/menu-images";
+import { Thumbnail } from "@/features/images/thumbnail";
 import { ImpulseRow } from "@/features/impulse/impulse-list";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircle } from "@/features/offline/use-records";
@@ -23,16 +25,26 @@ export function CirclePage() {
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
-      <Detail {...state.data} />
+      <Detail {...state.data} reload={retry} />
     </>
   );
 }
 
-function Detail({ event, circle, purchases, impulses }: CircleView) {
+function Detail({ event, circle, purchases, impulses, reload }: CircleView & { reload: () => void }) {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
-        <h1 className="min-w-0 text-2xl font-bold break-words">{circle.name}</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          {circle.iconImageId && (
+            <Thumbnail
+              eventId={event.id}
+              imageId={circle.iconImageId}
+              alt={`${circle.name}のアイコン`}
+              className="size-14 rounded-full"
+            />
+          )}
+          <h1 className="min-w-0 text-2xl font-bold break-words">{circle.name}</h1>
+        </div>
         <Link
           href={`/events/${event.id}/circles/${circle.id}/edit`}
           className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}
@@ -79,6 +91,13 @@ function Detail({ event, circle, purchases, impulses }: CircleView) {
                 </span>
                 {exhibit.visitOrder !== null && <span>巡回順: {exhibit.visitOrder}</span>}
                 {exhibit.memo && <p className="break-words whitespace-pre-wrap">{exhibit.memo}</p>}
+                <MenuImages
+                  eventId={event.id}
+                  exhibitId={exhibit.id}
+                  imageIds={exhibit.menuImageIds}
+                  circleName={circle.name}
+                  reload={reload}
+                />
                 {rows.length > 0 && (
                   <ul aria-label="頒布物" className="mt-2 flex flex-col">
                     {rows.map((purchase) => (

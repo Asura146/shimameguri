@@ -5,7 +5,7 @@ import { compareSpaces, parseSpace } from "@/lib/parser/space";
 import type { UserEnv } from "./auth";
 import { AUTHORS_MAX, CIRCLE_NAME_MAX, SPACE_MAX, VISIT_ORDER_MAX, X_HANDLE } from "./circle-rules";
 import type { Database } from "./db";
-import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits, items } from "./db/schema";
+import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits, images, items, menuImages } from "./db/schema";
 import { DAYS_MAX, MEMO_MAX } from "./event-rules";
 import { INVALID, validJson } from "./valid-json";
 
@@ -53,7 +53,7 @@ const NOT_FOUND = { error: "サークルが見つかりません" };
 class BadReference extends Error {}
 /** 画面を開いた後に、サークルが変わっていた。 */
 class Conflict extends Error {}
-/** 頒布物を登録してある配置を外そうとした。 */
+/** 頒布物かお品書きを登録してある配置を外そうとした。 */
 class ExhibitInUse extends Error {}
 
 /** スペース番号と、それを分けた列。 */
@@ -76,6 +76,25 @@ const exhibitColumns = {
 
 const authorColumns = { name: circleAuthors.name, xHandle: circleAuthors.xHandle };
 
+/** 配置に、お品書きの画像の ID を登録した順に付ける。 */
+async function withMenus<T extends { id: string }>(db: Database, rows: T[]) {
+  const menus = await db
+    .select({ imageId: menuImages.imageId, exhibitId: menuImages.exhibitId })
+    .from(menuImages)
+    .innerJoin(images, eq(images.id, menuImages.imageId))
+    .where(
+      inArray(
+        menuImages.exhibitId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(asc(images.createdAt), asc(images.id));
+  return rows.map((row) => ({
+    ...row,
+    menuImageIds: menus.filter(({ exhibitId }) => exhibitId === row.id).map(({ imageId }) => imageId),
+  }));
+}
+
 /** 著者を入れ替える。著者には何も紐づかないので、毎回作り直す。 */
 async function saveAuthors(tx: Database, circleId: string, authors: z.infer<typeof circleValues>["authors"]) {
   await tx.delete(circleAuthors).where(eq(circleAuthors.circleId, circleId));
@@ -96,6 +115,7 @@ async function readCircle(db: Database, eventId: string, circleId: string) {
     .select({
       id: circles.id,
       name: circles.name,
+      iconImageId: circles.iconImageId,
       version: circles.version,
     })
     .from(circles)
@@ -112,7 +132,9 @@ async function readCircle(db: Database, eventId: string, circleId: string) {
     .where(and(eq(exhibits.circleId, circleId), eq(exhibits.eventId, eventId)))
     .orderBy(eventDays.date);
   // 配置が無ければ、ほかのイベントのサークル。あることも教えない。
-  return circle && rows.length > 0 ? { ...circle, authors, exhibits: rows.map(withSpace) } : null;
+  return circle && rows.length > 0
+    ? { ...circle, authors, exhibits: (await withMenus(db, rows)).map(withSpace) }
+    : null;
 }
 
 /** 送られた内容が、保存済みのサークルと同じか。配置の順番は問わない。 */
@@ -206,7 +228,7 @@ export function circleRoutes(getDb: () => Database) {
           .select({
             ...exhibitColumns,
             date: eventDays.date,
-            circle: { id: circles.id, name: circles.name },
+            circle: { id: circles.id, name: circles.name, iconImageId: circles.iconImageId },
           })
           .from(exhibits)
           .innerJoin(circles, eq(circles.id, exhibits.circleId))
@@ -226,7 +248,7 @@ export function circleRoutes(getDb: () => Database) {
           authors.filter((author) => author.circleId === circleId).map(({ name, xHandle }) => ({ name, xHandle }));
         const bySpace = compareSpaces(event?.hallLabels ?? []);
         return c.json(
-          rows
+          (await withMenus(db, rows))
             .map(withSpace)
             .map((row) => ({ ...row, circle: { ...row.circle, authors: authorsOf(row.circle.id) } }))
             .toSorted(
@@ -297,14 +319,17 @@ export function circleRoutes(getDb: () => Database) {
             if (saved.length === 0) throw new Conflict();
             await saveAuthors(tx, id, authors);
             const keep = rows.flatMap((row) => row.id ?? []);
-            // 先にロックし、確かめてから消すまでの間に頒布物が足されるのを防ぐ。
+            // 先にロックし、確かめてから消すまでの間に頒布物などが足されるのを防ぐ。
             const removed = await tx
               .select({ id: exhibits.id })
               .from(exhibits)
               .where(and(inCircle, notInArray(exhibits.id, keep)))
               .for("update");
             const removedIds = removed.map((row) => row.id);
-            if ((await tx.$count(items, inArray(items.exhibitId, removedIds))) > 0) throw new ExhibitInUse();
+            const inUse =
+              (await tx.$count(items, inArray(items.exhibitId, removedIds))) +
+              (await tx.$count(menuImages, inArray(menuImages.exhibitId, removedIds)));
+            if (inUse > 0) throw new ExhibitInUse();
             await tx.delete(exhibits).where(inArray(exhibits.id, removedIds));
             for (const { id: exhibitId, dayId, spaceRaw, visitOrder, memo } of rows) {
               const columns = { dayId, visitOrder, memo, ...spaceColumns(spaceRaw, pattern) };
@@ -323,7 +348,7 @@ export function circleRoutes(getDb: () => Database) {
         } catch (error) {
           if (error instanceof BadReference) return c.json(INVALID, 400);
           if (error instanceof ExhibitInUse) {
-            return c.json({ error: "外した配置に、頒布物が登録されています" }, 422);
+            return c.json({ error: "外した配置に、頒布物かお品書きが登録されています" }, 422);
           }
           if (!(error instanceof Conflict)) throw error;
           return c.json({ error: "サークルがほかの端末で変わっています。開き直してください" }, 409);

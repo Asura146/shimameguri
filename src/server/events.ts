@@ -7,6 +7,8 @@ import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
 import type { Database } from "./db";
 import { eventDays, eventMembers, events, eventTemplates, exhibits } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
+import { removeEventImages, sweepImages } from "./image-store";
+import { imageRoutes } from "./images";
 import { impulseRoutes } from "./impulses";
 import { purchaseRoutes } from "./purchases";
 import { INVALID, validJson } from "./valid-json";
@@ -74,7 +76,7 @@ async function templateExists(db: Database, id: string) {
   return (await db.$count(eventTemplates, eq(eventTemplates.id, id))) > 0;
 }
 
-export function eventRoutes(getDb: () => Database) {
+export function eventRoutes(getDb: () => Database, imageDir: () => string | undefined) {
   /**
    * イベントのメンバーだけを通す。`/:eventId` 以下の API には必ずこれを付ける。
    * ほかの人のイベントと、無いイベントは見分けられないようにする。
@@ -91,9 +93,16 @@ export function eventRoutes(getDb: () => Database) {
     await next();
   });
 
+  /** サークルや頒布物などを消したあとに、使わなくなった画像も消す。 */
+  const sweepAfterDelete = createMiddleware<UserEnv>(async (c, next) => {
+    await next();
+    if (c.req.method === "DELETE" && c.res.ok) await sweepImages(getDb(), imageDir(), c.req.param("eventId") ?? "");
+  });
+
   return new Hono<UserEnv>()
     .use("/:eventId", requireMember)
     .use("/:eventId/*", requireMember)
+    .use("/:eventId/*", sweepAfterDelete)
     .get("/", async (c) => {
       const db = getDb();
       const rows = await db
@@ -228,12 +237,15 @@ export function eventRoutes(getDb: () => Database) {
       return c.json({ id: eventId });
     })
     .delete("/:eventId", async (c) => {
-      await deleteEventWithCircles(getDb(), c.req.param("eventId"));
+      const eventId = c.req.param("eventId");
+      await deleteEventWithCircles(getDb(), eventId);
+      await removeEventImages(imageDir(), eventId);
       return c.body(null, 204);
     })
     .route("/", circleRoutes(getDb))
     .route("/", purchaseRoutes(getDb))
-    .route("/", impulseRoutes(getDb));
+    .route("/", impulseRoutes(getDb))
+    .route("/", imageRoutes(getDb, imageDir));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

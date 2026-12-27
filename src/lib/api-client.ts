@@ -20,7 +20,7 @@ function errorFor(status: number, target: string, action: string) {
     409: `${target}が、ほかの端末か前の保存で変わっています。画面を開き直してください`,
     422:
       target === "サークル"
-        ? "外した配置に、頒布物が登録されています。先に頒布物の開催日を変えるか、頒布物を削除してください"
+        ? "外した配置に、頒布物かお品書きが登録されています。先に頒布物の開催日を変えるか、頒布物とお品書きを削除してください"
         : "外した開催日に、サークルが登録されています。先にサークルの開催日を変えるか、サークルを削除してください",
   };
   return errors[status] ?? `${action}できませんでした。時間をおいて試してください`;
@@ -31,7 +31,7 @@ function errorFor(status: number, target: string, action: string) {
  * 会場の Wi-Fi のログイン画面や、途中のサーバのエラー画面で、端末の記録を失わないように見分ける。
  */
 export const isRefused = ({ headers, status }: { headers: Headers; status: number }) =>
-  [400, 404].includes(status) && headers.get("Content-Type")?.includes("application/json") === true;
+  [400, 404, 413].includes(status) && headers.get("Content-Type")?.includes("application/json") === true;
 
 /** status は、サーバから断られたときだけ入る。 */
 export type SaveResult = { id: string } | { error: string; status?: number };

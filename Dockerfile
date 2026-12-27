@@ -35,6 +35,8 @@ ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
+# 画像の保存先。ボリュームは初めて使うときに、このフォルダの持ち主を引き継ぐ。
+RUN mkdir /data && chown node:node /data
 # 値が毎回変わるので、上の層を使い回せるよう最後に置く。
 ARG COMMIT_SHA=""
 LABEL org.opencontainers.image.source="https://github.com/Asura146/shimameguri" \

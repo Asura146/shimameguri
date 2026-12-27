@@ -8,6 +8,7 @@ import type { LoadedEvent } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
 import { formatYen } from "@/features/events/format";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { Thumbnail } from "@/features/images/thumbnail";
 import { useImpulseEntries } from "@/features/offline/use-records";
 import { cn } from "@/lib/utils";
 import type { Impulse } from "./api";
@@ -63,12 +64,13 @@ export function ImpulseRow({
   impulse: Impulse;
   detail?: ReactNode;
 }) {
-  const { id, place, amount } = impulse;
+  const { id, place, amount, imageId } = impulse;
   // まだサーバに無いものは編集できない。
   const waiting = useImpulseEntries()?.some((entry) => entry.id === id && entry.state === "waiting");
   return (
     <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
+      {imageId && <Thumbnail eventId={eventId} imageId={imageId} alt={`突発購入「${place}」の写真`} />}
+      <div className="min-w-0 flex-1">
         <p className="font-bold break-words">{place}</p>
         <p>{formatYen(amount)}</p>
         {detail && <div className="text-sm break-words">{detail}</div>}

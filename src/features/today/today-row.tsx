@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { formatYen } from "@/features/events/format";
+import { Thumbnail } from "@/features/images/thumbnail";
 import { AmountText } from "@/features/purchases/amount-text";
 import type { Purchase } from "@/features/purchases/api";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/purchases/labels";
@@ -31,11 +32,14 @@ export function TodayRow({
 
   return (
     <div className="flex flex-col gap-2">
-      <div>
-        <p className="text-lg font-bold break-words">{item.title}</p>
-        <p>
-          <AmountText purchase={purchase} />・{PRIORITY_LABELS[priority]}
-        </p>
+      <div className="flex items-start gap-4">
+        {item.imageId && <Thumbnail eventId={eventId} imageId={item.imageId} alt={`${item.title}の画像`} />}
+        <div className="min-w-0">
+          <p className="text-lg font-bold break-words">{item.title}</p>
+          <p>
+            <AmountText purchase={purchase} />・{PRIORITY_LABELS[priority]}
+          </p>
+        </div>
       </div>
       {status === "planned" ? (
         <div className="grid grid-cols-2 gap-3">

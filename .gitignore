@@ -41,5 +41,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# 手元で登録した画像
+/.data/
+
 # npm run build が作る
 /public/sw.js

@@ -127,7 +127,7 @@ describe("頒布物の登録", () => {
         paidAmount: null,
         recordedAt: null,
         updatedAt: expect.any(String),
-        item: { id, exhibitId: mine.exhibitIds[0], title: "新刊", kind: "new", price: 500, version: 1 },
+        item: { id, exhibitId: mine.exhibitIds[0], title: "新刊", kind: "new", price: 500, imageId: null, version: 1 },
       },
     ]);
   });

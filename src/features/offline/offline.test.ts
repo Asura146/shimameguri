@@ -4,10 +4,12 @@ import type { LoadedEvent } from "@/features/circles/api";
 import type { sendImpulse } from "@/features/impulse/api";
 import type { recordPurchase } from "@/features/purchases/api";
 import { db } from "./db";
-import { addImpulse, applyImpulses } from "./impulses";
+import { addImpulse, applyImpulses, applyPhotos, forgetPhoto } from "./impulses";
 import { addRecord, applyRecords, countWaiting, discardRejected } from "./records";
 import { forgetUser, readSavedCircle, readSavedCircles, readSavedEvents, refreshSaved, saveEvent } from "./saved-events";
-import { sendWaiting, sendWaitingImpulses } from "./sync";
+import type { fetchImage, uploadImage } from "@/features/images/api";
+import { saveImages } from "./saved-images";
+import { sendWaiting, sendWaitingImpulses, sendWaitingPhotos } from "./sync";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 30, 1, minute)).toISOString();
 const purchase = (id: string, changes: object = {}) => ({
@@ -47,6 +49,8 @@ beforeEach(async () => {
   await db.events.clear();
   await db.records.clear();
   await db.impulses.clear();
+  await db.photos.clear();
+  await db.images.clear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -154,7 +158,7 @@ const snack = { place: "東ア-01a", amount: 300, dayId: "d1" };
 const acceptImpulse = () =>
   vi.fn<typeof sendImpulse>(async (_eventId, input) => ({
     result: "saved",
-    saved: { ...input, assigneeId: "u1", version: 1, exhibitId: null, itemId: null },
+    saved: { ...input, assigneeId: "u1", version: 1, exhibitId: null, itemId: null, imageId: null },
   }));
 const impulseEntries = () => db.impulses.toArray();
 
@@ -220,4 +224,109 @@ test("突発購入も、ログアウトで自分のものだけ消える", async
   await addImpulse({ ...me, userId: "u2" }, snack);
   await forgetUser("u1");
   expect((await impulseEntries()).map(({ userId }) => userId)).toEqual(["u2"]);
+});
+
+const photo = () => new Blob(["写真"], { type: "image/jpeg" });
+const upload = (result: "saved" | "rejected" | "failed" = "saved") =>
+  vi.fn<typeof uploadImage>(async () => (result === "saved" ? { result } : { result, error: "" }));
+
+test("突発購入の写真は、金額の記録が届いてから送り、一覧と保存した内容に残る", async () => {
+  await saveEvent("u1", loaded());
+  await addImpulse(me, snack, photo());
+  expect(await countWaiting("u1")).toBe(2);
+  const [{ id }] = await impulseEntries();
+  const [{ imageId }] = await db.photos.toArray();
+  const shown = applyPhotos(applyImpulses(loaded(), await impulseEntries()), await db.photos.toArray());
+  expect(shown.impulses).toMatchObject([{ ...snack, imageId }]);
+
+  const send = upload();
+  await sendWaitingPhotos("u1", send);
+  expect(send).not.toHaveBeenCalled();
+  await sendWaitingImpulses("u1", acceptImpulse());
+  await sendWaitingPhotos("u1", upload("failed"));
+  expect(await countWaiting("u1")).toBe(1);
+  await sendWaitingPhotos("u1", send);
+  await sendWaitingPhotos("u1", send);
+  expect(send).toHaveBeenCalledTimes(1);
+  const [eventId, target, body] = send.mock.calls[0];
+  expect([eventId, target, await body.text()]).toEqual(["e1", { id: imageId, kind: "impulse", targetId: id }, "写真"]);
+  expect(await countWaiting("u1")).toBe(0);
+  expect((await readSavedCircles("e1"))!.impulses).toMatchObject([{ id, imageId }]);
+});
+
+test("断られた写真は、知らせを閉じると中身も消える。金額の記録は残る", async () => {
+  await addImpulse(me, snack, photo());
+  await sendWaitingImpulses("u1", acceptImpulse());
+  await sendWaitingPhotos("u1", upload("rejected"));
+  expect(await db.photos.toArray()).toMatchObject([{ place: snack.place, state: "rejected" }]);
+  await discardRejected("u1");
+  expect([await db.photos.count(), await db.images.count(), (await impulseEntries()).length]).toEqual([0, 0, 1]);
+});
+
+test("編集の画面で写真を替えたら、前に付けた写真は送らない", async () => {
+  await addImpulse(me, snack, photo());
+  await sendWaitingImpulses("u1", acceptImpulse());
+  await forgetPhoto((await impulseEntries())[0].id);
+  const send = upload();
+  await sendWaitingPhotos("u1", send);
+  expect(send).not.toHaveBeenCalled();
+  expect(await db.images.count()).toBe(0);
+});
+
+/** お品書きのある配置が2つで、頒布物があるのは ex1 だけ。 */
+const withImages = (menus = ["m1", "m2"]) => {
+  const data = loaded([purchase("p1", { item: { id: "i1", exhibitId: "ex1", title: "本", imageId: "item" } })]);
+  data.exhibits[0].menuImageIds = menus;
+  data.exhibits[1].menuImageIds = ["other"];
+  data.exhibits[1].circle.iconImageId = "icon";
+  return data;
+};
+const serve = () => vi.fn<typeof fetchImage>(async () => photo());
+const savedKeys = async () => (await db.images.toArray()).map(({ imageId, size }) => `${imageId}/${size}`).toSorted();
+const nothing = () => {};
+
+test("頒布物のある配置のお品書きは原寸も、アイコンは小さいものだけ保存し、足りない分だけ読む", async () => {
+  await saveEvent("u1", withImages());
+  const progress = vi.fn();
+  expect(await saveImages("u1", withImages(), progress, serve())).toBe(0);
+  const item = ["item/full", "item/thumb"];
+  expect(await savedKeys()).toEqual(["icon/thumb", ...item, "m1/full", "m1/thumb", "m2/full", "m2/thumb"]);
+  expect(progress).toHaveBeenLastCalledWith(4, 4);
+
+  const fetchOne = serve();
+  await saveImages("u1", withImages(["m2", "m3"]), nothing, fetchOne);
+  expect(fetchOne.mock.calls.map(([, imageId]) => imageId)).toEqual(["m3", "m3"]);
+  expect(await savedKeys()).toEqual(["icon/thumb", ...item, "m2/full", "m2/thumb", "m3/full", "m3/thumb"]);
+});
+
+test("途中で圏外になったら残りの枚数を返し、次は続きから読む", async () => {
+  await saveEvent("u1", withImages());
+  let left = 3;
+  const flaky: typeof fetchImage = async () => {
+    if (left-- === 0) throw new TypeError("Failed to fetch");
+    return photo();
+  };
+  expect(await saveImages("u1", withImages(), nothing, flaky)).toBe(3);
+  const fetchOne = serve();
+  expect(await saveImages("u1", withImages(), nothing, fetchOne)).toBe(0);
+  expect(fetchOne).toHaveBeenCalledTimes(4);
+});
+
+test("画像を読んでいる間にログアウトしたら、端末に残さない", async () => {
+  await saveEvent("u1", withImages());
+  await saveImages("u1", withImages(), nothing, async () => {
+    await forgetUser("u1");
+    return photo();
+  });
+  expect(await db.images.count()).toBe(0);
+});
+
+test("画像を保存し直しても、まだ送っていない写真は消えない", async () => {
+  await saveEvent("u1", withImages());
+  await addImpulse(me, snack, photo());
+  await saveImages("u1", withImages(), nothing, serve());
+  await sendWaitingImpulses("u1", acceptImpulse());
+  const send = upload();
+  await sendWaitingPhotos("u1", send);
+  expect(send).toHaveBeenCalledTimes(1);
 });

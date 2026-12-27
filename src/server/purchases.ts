@@ -58,6 +58,7 @@ const readPurchases = (db: Database, eventId: string, where?: SQL) =>
         title: items.title,
         kind: items.kind,
         price: items.price,
+        imageId: items.imageId,
         version: items.version,
       },
     })

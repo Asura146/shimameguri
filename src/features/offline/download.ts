@@ -1,6 +1,7 @@
 import { readCurrentUser } from "@/features/auth/current-user";
 import { loadCircles } from "@/features/circles/api";
 import { saveEvent } from "./saved-events";
+import { saveImages } from "./saved-images";
 
 /** 画面の保存(Service Worker)が終わるのを待つ時間。 */
 const SHELL_TIMEOUT = 20_000;
@@ -14,8 +15,11 @@ async function isShellReady() {
   return Promise.race([navigator.serviceWorker.ready.then(() => true), timeout]);
 }
 
-/** イベントを端末に保存する。失敗したときだけ、画面に出す文を返す。 */
-export async function downloadEvent(eventId: string): Promise<string | undefined> {
+/** イベントを、画像も含めて端末に保存する。失敗したときだけ、画面に出す文を返す。 */
+export async function downloadEvent(
+  eventId: string,
+  onImage: (done: number, total: number) => void,
+): Promise<string | undefined> {
   const userId = readCurrentUser()?.id;
   if (!userId) return "ログインし直してください";
   const data = await loadCircles(eventId).catch(() => undefined);
@@ -28,6 +32,10 @@ export async function downloadEvent(eventId: string): Promise<string | undefined
   }
   // 容量が足りなくなっても、ブラウザに勝手に消されにくくする。断られても保存はできている。
   await navigator.storage?.persist?.().catch(() => false);
+  const missing = await saveImages(userId, data, onImage);
+  if (missing > 0) {
+    return `リストは保存しましたが、画像 ${missing}枚を保存できませんでした。電波のあるところで、もう一度試してください。続くときは、端末の空き容量を確かめてください`;
+  }
   if (!(await isShellReady())) {
     return "リストは保存しましたが、圏外で画面を開く準備が終わっていません。電波のあるところで、もう一度試してください";
   }

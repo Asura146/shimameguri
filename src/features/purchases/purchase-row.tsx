@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { formatYen, parseYen } from "@/features/events/format";
+import { Thumbnail } from "@/features/images/thumbnail";
 import { cn } from "@/lib/utils";
 import { BUDGET_MAX } from "@/server/event-rules";
 import { PURCHASE_STATUSES } from "@/server/item-rules";
@@ -40,7 +41,8 @@ export function PurchaseRow({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+        {item.imageId && <Thumbnail eventId={eventId} imageId={item.imageId} alt={`${item.title}の画像`} />}
+        <div className="min-w-0 flex-1">
           <p className="font-bold break-words">{item.title}</p>
           <p className="text-sm">
             {KIND_LABELS[item.kind]}・{PRIORITY_LABELS[priority]}

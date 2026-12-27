@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { IMAGE_TYPES } from "../image-rules";
 import { ITEM_KINDS, PRIORITIES, PURCHASE_SOURCES, PURCHASE_STATUSES } from "../item-rules";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -154,6 +155,28 @@ export const eventMembers = pgTable(
   (table) => [primaryKey({ columns: [table.eventId, table.userId] }), index().on(table.userId)],
 );
 
+// --- 画像 ---
+
+/**
+ * 画像。中身は IMAGE_STORAGE_DIR に置き、見てよいかどうかはイベントのメンバーかどうかで決める。
+ * サークルのアイコン、お品書き、頒布物、突発購入のどれか1つから使う。中身は書き換えず、替えるときは新しく作る。
+ */
+export const images = pgTable(
+  "images",
+  {
+    /** 端末が決める。送り直しても、同じ画像が2つできないようにする。 */
+    id: uuid().primaryKey(),
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    type: text({ enum: IMAGE_TYPES }).notNull(),
+    /** サムネイルも含めた、保存している量。 */
+    bytes: integer().notNull(),
+    createdAt,
+  },
+  (table) => [index().on(table.eventId)],
+);
+
 // --- サークルと配置 ---
 
 /**
@@ -163,6 +186,7 @@ export const eventMembers = pgTable(
 export const circles = pgTable("circles", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
+  iconImageId: uuid().references(() => images.id, { onDelete: "set null" }),
   /** 著者と配置も含めて、保存のたびに1増える。使い方は events と同じ。 */
   version: integer().notNull().default(1),
   createdAt,
@@ -213,6 +237,20 @@ export const exhibits = pgTable(
   (table) => [index().on(table.eventId), index().on(table.circleId), index().on(table.dayId)],
 );
 
+/** お品書き。1つの配置に何枚か付き、登録した順に並べる。 */
+export const menuImages = pgTable(
+  "menu_images",
+  {
+    imageId: uuid()
+      .primaryKey()
+      .references(() => images.id, { onDelete: "cascade" }),
+    exhibitId: uuid()
+      .notNull()
+      .references(() => exhibits.id, { onDelete: "cascade" }),
+  },
+  (table) => [index().on(table.exhibitId)],
+);
+
 // --- 頒布物と購入 ---
 
 /** 頒布物。配置に付くので、2日出るサークルでは日ごとに登録する。 */
@@ -227,6 +265,7 @@ export const items = pgTable(
     kind: text({ enum: ITEM_KINDS }).notNull(),
     /** 1つの価格(円)。null はまだ分からない。 */
     price: integer(),
+    imageId: uuid().references(() => images.id, { onDelete: "set null" }),
     /** 数量と優先度も含めて、編集のたびに1増える。使い方は events と同じ。 */
     version: integer().notNull().default(1),
     createdAt,
@@ -270,6 +309,8 @@ export const purchases = pgTable(
     /** 後から紐づけた配置と頒布物。払った記録なので、紐づけた先が消されても購入は残す。 */
     exhibitId: uuid().references(() => exhibits.id, { onDelete: "set null" }),
     linkedItemId: uuid().references(() => items.id, { onDelete: "set null" }),
+    /** 買ったものの写真。 */
+    imageId: uuid().references(() => images.id, { onDelete: "set null" }),
     /** 編集のたびに1増える。使い方は events と同じ。 */
     version: integer().notNull().default(1),
     createdAt,

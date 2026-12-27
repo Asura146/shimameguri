@@ -12,6 +12,7 @@ import type { EventDetail } from "@/features/events/api";
 import { formatDate } from "@/features/events/format";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { discardLoaded } from "@/features/events/use-load";
+import { ImageField, useImageField } from "@/features/images/image-field";
 import { AUTHORS_MAX, CIRCLE_NAME_MAX, VISIT_ORDER_MAX } from "@/server/circle-rules";
 import { MEMO_MAX } from "@/server/event-rules";
 import { type CircleDetail, type CircleValues, createCircle, deleteCircle, loadCircle, loadCircles, updateCircle } from "./api";
@@ -53,6 +54,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
   );
   // やり直しても同じサークルになるよう、フォームごとに1回だけ決める。
   const [newId] = useState(() => crypto.randomUUID());
+  const icon = useImageField(event.id, "icon", circle?.iconImageId ?? null);
   const [error, setError] = useState("");
   const [alreadyCreated, setAlreadyCreated] = useState(false);
   const { sending, setSending, leave } = useSending();
@@ -100,6 +102,13 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
     setError("");
     setAlreadyCreated(false);
     setSending(true);
+    // 編集では画像を先に送る。先に内容を保存すると、画像だけ失敗したときに押し直しても保存できなくなる。
+    const iconError = circle && (await icon.apply(circle.id));
+    if (iconError) {
+      setSending(false);
+      setError(iconError);
+      return;
+    }
     const result = circle
       ? await updateCircle(event.id, circle.id, { ...input, version: circle.version })
       : await createCircle(event.id, { ...input, id: newId });
@@ -111,6 +120,12 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       } else {
         setError(result.error);
       }
+      return;
+    }
+    const newIconError = !circle && (await icon.apply(newId));
+    if (newIconError) {
+      setSending(false);
+      setError(`サークルは登録しました。${newIconError}(もう一度「登録する」を押すと、画像だけを送り直します)`);
       return;
     }
     discardLoaded(loadCircles, loadCircle);
@@ -134,6 +149,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
   return (
     <form method="post" onSubmit={save} className="flex flex-col gap-5">
       <TextField label="サークル名" name="name" defaultValue={circle?.name} maxLength={CIRCLE_NAME_MAX} required />
+      <ImageField label="アイコン" field={icon} eventId={event.id} />
       <FieldSet className="gap-3">
         <FieldLegend>著者</FieldLegend>
         {authors.map((author) => (
@@ -242,7 +258,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       {circle && (
         <DeleteButton
           title={`「${circle.name}」を削除しますか?`}
-          description="すべての開催日から削除します。登録した頒布物と購入の記録も消えます(突発購入の記録は残ります)。元に戻せません。"
+          description="すべての開催日から削除します。登録した頒布物とお品書き、購入の記録も消えます(突発購入の記録は残ります)。元に戻せません。"
           disabled={sending}
           onDelete={() => remove(circle)}
         >

@@ -12,6 +12,7 @@ import { useEventParams } from "@/features/events/event-params";
 import { formatDate, formatYen } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { ImageField, useImageField } from "@/features/images/image-field";
 import { addImpulse } from "@/features/offline/impulses";
 import { syncRecords } from "@/features/offline/sync";
 import { SyncStatus } from "@/features/offline/sync-status";
@@ -43,6 +44,7 @@ export function ImpulsePage() {
 function ImpulseForm({ event }: { event: EventDetail }) {
   const day = useSelectedDay(event);
   const userId = useCurrentUser()?.id;
+  const photo = useImageField(event.id, "impulse", null);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -66,9 +68,10 @@ function ImpulseForm({ event }: { event: EventDetail }) {
     setError("");
     setRecording(true);
     try {
-      await addImpulse({ userId, eventId: event.id }, { ...input, dayId });
+      await addImpulse({ userId, eventId: event.id }, { ...input, dayId }, await photo.read());
       void syncRecords();
       form.reset();
+      photo.reset();
       setDone(`「${input.place}」${formatYen(input.amount)}を記録しました`);
     } catch {
       setError("この端末に記録できませんでした。空き容量を確かめてください");
@@ -92,6 +95,7 @@ function ImpulseForm({ event }: { event: EventDetail }) {
       )}
       <TextField label="サークル名かスペース番号" name="place" maxLength={PLACE_MAX} autoComplete="off" required />
       <TextField label="払った金額(合計)" name="amount" inputMode="numeric" autoComplete="off" required />
+      <ImageField label="写真" field={photo} eventId={event.id} />
       <FieldError>{error}</FieldError>
       <SubmitButton size="lg" disabled={recording}>
         記録する

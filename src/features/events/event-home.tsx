@@ -32,6 +32,10 @@ function Detail({ event }: { event: EventDetail }) {
         </Link>
       </div>
       <DaySwitch event={event} />
+      <Link href={`/events/${event.id}/circles`} className="flex min-h-14 items-center justify-between rounded-xl bg-white px-4 text-lg font-bold shadow-sm">
+        サークル
+        <span aria-hidden>›</span>
+      </Link>
       <dl className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
         {/* 1日だけのイベントでは切り替えが無いので、両方の予算を出す。 */}
         {(!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} large />}

@@ -150,3 +150,62 @@ export const eventMembers = pgTable(
   },
   (table) => [primaryKey({ columns: [table.eventId, table.userId] }), index().on(table.userId)],
 );
+
+// --- サークルと配置 ---
+
+/**
+ * サークル。どのイベントのものかは exhibits で決まり、必ず1つ以上の配置を持つ。
+ * 人やイベントをまたいで同じ行を使うと、ほかの人の編集が見えてしまうので、登録のたびに作る。
+ */
+export const circles = pgTable("circles", {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  /** 著者と配置も含めて、保存のたびに1増える。使い方は events と同じ。 */
+  version: integer().notNull().default(1),
+  createdAt,
+  updatedAt,
+});
+
+/** サークルの著者。合同サークルでは2人以上になり、入力した順に並べる。 */
+export const circleAuthors = pgTable(
+  "circle_authors",
+  {
+    circleId: uuid()
+      .notNull()
+      .references(() => circles.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    /** 名前と X の ID は、どちらかが空でもよい。 */
+    name: text().notNull(),
+    /** @ を除いた X の ID。 */
+    xHandle: text().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.circleId, table.position] })],
+);
+
+/** 開催日ごとの配置。1つのサークルに、1日1つまで。 */
+export const exhibits = pgTable(
+  "exhibits",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    circleId: uuid()
+      .notNull()
+      .references(() => circles.id, { onDelete: "cascade" }),
+    /** 配置がある開催日は消せない。日を外しただけで、登録したものまで消えないようにする。 */
+    dayId: uuid()
+      .notNull()
+      .references(() => eventDays.id),
+    /** 入力されたままのスペース番号。hall から side は、これをテンプレートの書式で分けたもの。 */
+    spaceRaw: text().notNull().default(""),
+    /** 分けられなければ、4つとも null。 */
+    hall: text(),
+    block: text(),
+    number: integer(),
+    side: text(),
+    visitOrder: integer(),
+    memo: text().notNull().default(""),
+  },
+  (table) => [index().on(table.eventId), index().on(table.circleId), index().on(table.dayId)],
+);

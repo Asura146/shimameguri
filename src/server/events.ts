@@ -1,12 +1,13 @@
-import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 import type { UserEnv } from "./auth";
+import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
 import type { Database } from "./db";
-import { eventDays, eventMembers, events, eventTemplates } from "./db/schema";
+import { eventDays, eventMembers, events, eventTemplates, exhibits } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
+import { INVALID, validJson } from "./valid-json";
 
 const budget = z.int().min(0).max(BUDGET_MAX).nullable();
 
@@ -39,11 +40,6 @@ const createInput = eventValues.extend({ id: z.uuid() });
 /** version は、画面を開いたときのもの。 */
 const updateInput = eventValues.extend({ version: z.int() });
 
-const validJson = <T extends z.ZodType>(schema: T) =>
-  zValidator("json", schema, (result, c) => {
-    if (!result.success) return c.json({ error: "入力した内容を確かめてください" }, 400);
-  });
-
 /** 日付の順に並べ、「1日目」などの呼び方を付ける。 */
 const withLabels = <T extends { date: string }>(days: T[]) =>
   days.toSorted((a, b) => a.date.localeCompare(b.date)).map((day, i) => ({ ...day, label: `${i + 1}日目` }));
@@ -69,6 +65,8 @@ async function isSaved(db: Database, { id, days, ...values }: z.infer<typeof cre
 
 /** 画面を開いた後に、イベントが変わっていた。 */
 class Conflict extends Error {}
+/** サークルを登録してある開催日を外そうとした。 */
+class DayInUse extends Error {}
 
 async function templateExists(db: Database, id: string) {
   return (await db.$count(eventTemplates, eq(eventTemplates.id, id))) > 0;
@@ -120,7 +118,7 @@ export function eventRoutes(getDb: () => Database) {
       const input = c.req.valid("json");
       const { days, ...values } = input;
       if (days.some((day) => day.id) || !(await templateExists(db, values.templateId))) {
-        return c.json({ error: "入力した内容を確かめてください" }, 400);
+        return c.json(INVALID, 400);
       }
       const userId = c.get("user").id;
       const result = await db.transaction(async (tx) => {
@@ -141,7 +139,7 @@ export function eventRoutes(getDb: () => Database) {
         await tx.insert(eventDays).values(days.map(({ date, budget }) => ({ eventId: event.id, date, budget })));
         return { id: event.id, created: true };
       });
-      if (!result) return c.json({ error: "入力した内容を確かめてください" }, 400);
+      if (!result) return c.json(INVALID, 400);
       if (!result.created && !(await isSaved(db, input))) {
         return c.json({ error: "このイベントは、別の内容で作成済みです" }, 409);
       }
@@ -158,7 +156,13 @@ export function eventRoutes(getDb: () => Database) {
           budget: events.budget,
           memo: events.memo,
           version: events.version,
-          template: { id: eventTemplates.id, name: eventTemplates.name },
+          template: {
+            id: eventTemplates.id,
+            name: eventTemplates.name,
+            spacePattern: eventTemplates.spacePattern,
+            hallLabels: eventTemplates.hallLabels,
+            hasAbSide: eventTemplates.hasAbSide,
+          },
         })
         .from(events)
         .innerJoin(eventTemplates, eq(eventTemplates.id, events.templateId))
@@ -173,10 +177,14 @@ export function eventRoutes(getDb: () => Database) {
       const eventId = c.req.param("eventId");
       const { days, version, ...values } = c.req.valid("json");
       if (!(await templateExists(db, values.templateId))) {
-        return c.json({ error: "入力した内容を確かめてください" }, 400);
+        return c.json(INVALID, 400);
       }
       try {
         await db.transaction(async (tx) => {
+          const [before] = await tx
+            .select({ templateId: events.templateId })
+            .from(events)
+            .where(eq(events.id, eventId));
           // 先にイベントの行を書き換えてロックし、同時に保存されても開催日が混ざらないようにする。
           const saved = await tx
             .update(events)
@@ -185,7 +193,15 @@ export function eventRoutes(getDb: () => Database) {
             .returning({ id: events.id });
           if (saved.length === 0) throw new Conflict();
           const keep = days.flatMap((day) => day.id ?? []);
-          await tx.delete(eventDays).where(and(eq(eventDays.eventId, eventId), notInArray(eventDays.id, keep)));
+          const removed = and(eq(eventDays.eventId, eventId), notInArray(eventDays.id, keep));
+          const inUse = await tx
+            .select({ id: exhibits.id })
+            .from(exhibits)
+            .innerJoin(eventDays, eq(eventDays.id, exhibits.dayId))
+            .where(removed)
+            .limit(1);
+          if (inUse.length > 0) throw new DayInUse();
+          await tx.delete(eventDays).where(removed);
           for (const { id, date, budget } of days) {
             if (!id) {
               await tx.insert(eventDays).values({ eventId, date, budget });
@@ -198,17 +214,22 @@ export function eventRoutes(getDb: () => Database) {
               .returning({ id: eventDays.id });
             if (updated.length === 0) throw new Conflict();
           }
+          if (before.templateId !== values.templateId) await reparseSpaces(tx, eventId, values.templateId);
         });
       } catch (error) {
+        if (error instanceof DayInUse) {
+          return c.json({ error: "外した開催日に、サークルが登録されています" }, 422);
+        }
         if (!(error instanceof Conflict)) throw error;
         return c.json({ error: "イベントがほかの端末で変わっています。開き直してください" }, 409);
       }
       return c.json({ id: eventId });
     })
     .delete("/:eventId", async (c) => {
-      await getDb().delete(events).where(eq(events.id, c.req.param("eventId")));
+      await deleteEventWithCircles(getDb(), c.req.param("eventId"));
       return c.body(null, 204);
-    });
+    })
+    .route("/", circleRoutes(getDb));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

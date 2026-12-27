@@ -88,7 +88,13 @@ describe("作成と表示", () => {
       memo: "",
       budget: 50000,
       version: 1,
-      template: { id: templateId, name: "コミケ" },
+      template: {
+        id: templateId,
+        name: "コミケ",
+        spacePattern: expect.any(String),
+        hallLabels: ["東", "西", "南"],
+        hasAbSide: true,
+      },
       days: [
         { id: expect.any(String), date: "2026-12-30", budget: 30000, label: "1日目" },
         { id: expect.any(String), date: "2026-12-31", budget: null, label: "2日目" },

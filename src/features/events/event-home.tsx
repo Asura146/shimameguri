@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { loadCircles } from "@/features/circles/api";
 import { CircleList, type Filter, NO_FILTER } from "@/features/circles/circle-list";
+import { Totals } from "@/features/purchases/totals";
 import type { EventDetail } from "./api";
 import { DaySwitch } from "./day-switch";
 import { formatDates, formatYen } from "./format";
@@ -29,6 +30,13 @@ export function EventHome() {
         </Link>
       </div>
       <DaySwitch event={event} />
+      <Totals event={event} exhibits={exhibits} purchases={purchases} />
+      <Link
+        href={`/events/${event.id}/purchases`}
+        className="flex min-h-12 items-center justify-center rounded-xl border border-foreground/40 bg-white font-bold"
+      >
+        購入リストを見る
+      </Link>
       <EventInfo event={event} />
       <h2 className="text-xl font-bold">サークル</h2>
       <CircleList

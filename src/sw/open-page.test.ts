@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openPage, type PageSources } from "./open-page";
+import { openData, openPage, type PageSources } from "./open-page";
 
 const never = () => new Promise<Response>(() => {});
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
@@ -43,5 +43,18 @@ describe("openPage", () => {
   it("保存していない画面は、遅くても待つ", async () => {
     const slow = () => new Promise<Response>((resolve) => setTimeout(() => resolve(new Response("遅い画面")), 60));
     expect(await open("/events/1", slow)).toBe("遅い画面");
+  });
+});
+
+describe("openData", () => {
+  it("届いた応答はそのまま返す", async () => {
+    expect(await (await openData(respond("データ"), 20)).text()).toBe("データ");
+  });
+
+  it.each([
+    ["圏外", offline],
+    ["応答なし", never],
+  ])("%sなら失敗にして、画面を開き直させる", async (_label, fromNetwork) => {
+    expect((await openData(fromNetwork, 20)).type).toBe("error");
   });
 });

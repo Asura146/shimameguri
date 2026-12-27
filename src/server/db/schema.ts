@@ -235,7 +235,7 @@ export const items = pgTable(
 
 /**
  * 購入。頒布物を登録すると、自分が買うものとして1件できる。
- * 圏外でも記録できるよう、ID は端末で作る。どちらの記録が新しいかは updatedAt で分かる。
+ * 圏外でも記録できるよう、ID は端末で作る。
  */
 export const purchases = pgTable(
   "purchases",
@@ -253,6 +253,11 @@ export const purchases = pgTable(
     status: text({ enum: PURCHASE_STATUSES }).notNull().default("planned"),
     /** 実際に払った合計(円)。購入済のときだけ入る。null は、払った額が分からない。 */
     paidAmount: integer(),
+    /**
+     * 状況と支払額を、端末で記録した日時。まだ記録していなければ null。使い方は record-rules.ts を見る。
+     * updatedAt は頒布物の編集やサーバに届いた時刻でも変わるので、記録の新しさには使えない。
+     */
+    recordedAt: timestamp({ withTimezone: true }),
     createdAt,
     updatedAt,
   },

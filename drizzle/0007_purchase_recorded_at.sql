@@ -1,0 +1,1 @@
+ALTER TABLE "purchases" ADD COLUMN "recorded_at" timestamp with time zone;

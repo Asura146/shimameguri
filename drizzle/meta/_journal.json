@@ -50,6 +50,13 @@
       "when": 1798355536730,
       "tag": "0006_items_purchases",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798364820591,
+      "tag": "0007_purchase_recorded_at",
+      "breakpoints": true
     }
   ]
 }

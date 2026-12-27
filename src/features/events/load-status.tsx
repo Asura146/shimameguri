@@ -1,5 +1,17 @@
 import Link from "next/link";
 
+/** 読み直しに失敗し、前に読んだ内容を出しているときの知らせ。 */
+export function StaleNotice({ retry }: { retry: () => void }) {
+  return (
+    <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-red-700 bg-white px-4 py-2">
+      <span>最新の内容を読めませんでした</span>
+      <button type="button" onClick={retry} className="min-h-11 shrink-0 font-bold text-accent">
+        もう一度読み込む
+      </button>
+    </div>
+  );
+}
+
 /** 読み込みが終わっていないときと、読めなかったときの表示。 */
 export function LoadStatus({ status, retry }: { status: "loading" | "missing" | "failed"; retry: () => void }) {
   if (status === "loading") return <p role="status">読み込んでいます…</p>;

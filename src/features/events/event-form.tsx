@@ -11,10 +11,13 @@ import {
   type EventDetail,
   type EventTemplate,
   type EventValues,
+  loadEvent,
+  loadEvents,
   updateEvent,
 } from "./api";
 import { formatYen, nextDate, parseYen } from "./format";
 import { selectDay } from "./selected-day";
+import { discardLoaded } from "./use-load";
 
 /** 入力中の開催日。key は画面の中で行を見分けるためだけに使う。 */
 type DayRow = { key: number; id?: string; date: string; budget: string };
@@ -100,12 +103,14 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
     if ("error" in result) {
       setSending(false);
       if (!event && result.status === 409) {
+        discardLoaded(loadEvents, loadEvent);
         setAlreadyCreated(true);
       } else {
         setError(result.error);
       }
       return;
     }
+    discardLoaded(loadEvents, loadEvent);
     leave(`/events/${result.id}`);
   };
 
@@ -119,6 +124,7 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
       setError(failure);
       return;
     }
+    discardLoaded(loadEvents, loadEvent);
     selectDay(target.id, null);
     leave("/");
   };

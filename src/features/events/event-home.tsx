@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { type EventDetail, loadEvent } from "./api";
 import { DaySwitch } from "./day-switch";
 import { formatDates, formatYen } from "./format";
-import { LoadStatus } from "./load-status";
+import { LoadStatus, StaleNotice } from "./load-status";
 import { useSelectedDay } from "./selected-day";
 import { useLoad } from "./use-load";
 
@@ -13,7 +13,12 @@ export function EventHome() {
   const { eventId } = useParams<{ eventId: string }>();
   const { state, retry } = useLoad(loadEvent, eventId);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
-  return <Detail event={state.data} />;
+  return (
+    <>
+      {state.stale && <StaleNotice retry={retry} />}
+      <Detail event={state.data} />
+    </>
+  );
 }
 
 function Detail({ event }: { event: EventDetail }) {

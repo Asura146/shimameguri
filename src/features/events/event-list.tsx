@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type EventSummary, loadEvents } from "./api";
 import { formatDates } from "./format";
 import { groupEvents } from "./group-events";
-import { LoadStatus } from "./load-status";
+import { LoadStatus, StaleNotice } from "./load-status";
 import { useLoad } from "./use-load";
 
 export function EventList() {
@@ -14,6 +14,7 @@ export function EventList() {
   const { upcoming, past } = groupEvents(state.data.events, state.data.today);
   return (
     <>
+      {state.stale && <StaleNotice retry={retry} />}
       {state.data.events.length === 0 && <p>まだイベントがありません。最初のイベントを作りましょう。</p>}
       <Section title="これからのイベント" events={upcoming} />
       <Section title="終わったイベント" events={past} />

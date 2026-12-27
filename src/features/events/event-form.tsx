@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { DeleteButton } from "@/components/delete-button";
 import { AlreadyCreated, SelectField, SubmitButton, TextareaField, TextField } from "@/components/form-parts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -103,7 +104,6 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
   };
 
   const remove = async (target: EventDetail) => {
-    if (!confirm(`「${target.name}」を削除します。元に戻せません。`)) return;
     setError("");
     setSending(true);
     const failure = await deleteEvent(target.id);
@@ -192,9 +192,14 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
       )}
       <SubmitButton disabled={sending}>{event ? "保存する" : "作る"}</SubmitButton>
       {event && (
-        <Button variant="destructive" onClick={() => remove(event)} disabled={sending}>
+        <DeleteButton
+          title={`「${event.name}」を削除しますか?`}
+          description="元に戻せません。"
+          disabled={sending}
+          onDelete={() => remove(event)}
+        >
           このイベントを削除
-        </Button>
+        </DeleteButton>
       )}
     </form>
   );

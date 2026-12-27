@@ -1,8 +1,8 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { DeleteButton } from "@/components/delete-button";
 import { AlreadyCreated, SelectField, SubmitButton, TextField } from "@/components/form-parts";
-import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { useSending } from "@/components/use-sending";
@@ -84,8 +84,7 @@ export function ItemForm({
     leave(circleHref);
   };
 
-  const remove = async ({ id, title }: Purchase["item"]) => {
-    if (!confirm(`「${title}」を、購入の記録ごと削除します。元に戻せません。`)) return;
+  const remove = async ({ id }: Purchase["item"]) => {
     setError("");
     setSending(true);
     const failure = await deleteItem(event.id, id);
@@ -144,9 +143,14 @@ export function ItemForm({
       )}
       <SubmitButton disabled={sending}>{item ? "保存する" : "登録する"}</SubmitButton>
       {item && (
-        <Button variant="destructive" onClick={() => remove(item)} disabled={sending}>
+        <DeleteButton
+          title={`「${item.title}」を削除しますか?`}
+          description="購入の記録も消えます。元に戻せません。"
+          disabled={sending}
+          onDelete={() => remove(item)}
+        >
           この頒布物を削除
-        </Button>
+        </DeleteButton>
       )}
     </form>
   );

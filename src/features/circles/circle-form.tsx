@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { DeleteButton } from "@/components/delete-button";
 import { AlreadyCreated, SelectField, SubmitButton, TextareaField, TextField } from "@/components/form-parts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -118,8 +119,6 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
   };
 
   const remove = async (target: CircleDetail) => {
-    if (!confirm(`「${target.name}」を、すべての開催日から削除します。登録した頒布物と購入の記録も消えます。元に戻せません。`))
-      return;
     setError("");
     setSending(true);
     const failure = await deleteCircle(event.id, target.id);
@@ -241,9 +240,14 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       )}
       <SubmitButton disabled={sending}>{circle ? "保存する" : "登録する"}</SubmitButton>
       {circle && (
-        <Button variant="destructive" onClick={() => remove(circle)} disabled={sending}>
+        <DeleteButton
+          title={`「${circle.name}」を削除しますか?`}
+          description="すべての開催日から削除します。登録した頒布物と購入の記録も消えます。元に戻せません。"
+          disabled={sending}
+          onDelete={() => remove(circle)}
+        >
           このサークルを削除
-        </Button>
+        </DeleteButton>
       )}
     </form>
   );

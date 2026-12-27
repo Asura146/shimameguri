@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { EventDetail } from "@/features/events/api";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { discardLoaded, useLoad } from "@/features/events/use-load";
 import type { Purchase } from "@/features/purchases/api";
 import { PurchaseRow } from "@/features/purchases/purchase-row";
+import { cn } from "@/lib/utils";
 import { type CircleDetail, circleKey, loadCircle, loadCircles } from "./api";
 import { SpaceText } from "./space-text";
 
@@ -48,7 +51,7 @@ function Detail({
         <h1 className="min-w-0 text-2xl font-bold break-words">{circle.name}</h1>
         <Link
           href={`/events/${event.id}/circles/${circle.id}/edit`}
-          className="-my-1.5 flex min-h-11 shrink-0 items-center font-bold text-accent"
+          className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}
         >
           編集
         </Link>
@@ -63,7 +66,7 @@ function Detail({
                   href={`https://x.com/${xHandle}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex min-h-11 items-center font-bold text-accent"
+                  className={buttonVariants({ variant: "link", size: "inline" })}
                 >
                   X: @{xHandle}
                 </a>
@@ -77,33 +80,35 @@ function Detail({
           const day = event.days.find(({ id }) => id === exhibit.dayId);
           const rows = purchases.filter(({ item }) => item.exhibitId === exhibit.id);
           return (
-            <li key={exhibit.id} className="flex flex-col gap-1 rounded-xl bg-white p-4 shadow-sm">
-              {day && (
-                <span className="text-sm">
-                  {event.days.length > 1 && `${day.label} `}
-                  {formatDate(day.date)}
+            <li key={exhibit.id}>
+              <Card className="gap-1 px-4">
+                {day && (
+                  <span className="text-sm">
+                    {event.days.length > 1 && `${day.label} `}
+                    {formatDate(day.date)}
+                  </span>
+                )}
+                <span className="text-2xl font-bold break-words">
+                  <SpaceText {...exhibit} />
                 </span>
-              )}
-              <span className="text-2xl font-bold break-words">
-                <SpaceText {...exhibit} />
-              </span>
-              {exhibit.visitOrder !== null && <span>巡回順: {exhibit.visitOrder}</span>}
-              {exhibit.memo && <p className="break-words whitespace-pre-wrap">{exhibit.memo}</p>}
-              {rows.length > 0 && (
-                <ul aria-label="頒布物" className="mt-2 flex flex-col">
-                  {rows.map((purchase) => (
-                    <li key={purchase.id} className="border-t border-foreground/20 py-3">
-                      <PurchaseRow eventId={event.id} circleId={circle.id} purchase={purchase} onRecorded={onRecorded} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Link
-                href={`/events/${event.id}/circles/${circle.id}/items/new?exhibit=${exhibit.id}`}
-                className="mt-2 flex min-h-12 items-center justify-center rounded-xl border border-foreground/40 font-bold"
-              >
-                頒布物を追加
-              </Link>
+                {exhibit.visitOrder !== null && <span>巡回順: {exhibit.visitOrder}</span>}
+                {exhibit.memo && <p className="break-words whitespace-pre-wrap">{exhibit.memo}</p>}
+                {rows.length > 0 && (
+                  <ul aria-label="頒布物" className="mt-2 flex flex-col">
+                    {rows.map((purchase) => (
+                      <li key={purchase.id} className="border-t py-3">
+                        <PurchaseRow eventId={event.id} circleId={circle.id} purchase={purchase} onRecorded={onRecorded} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Link
+                  href={`/events/${event.id}/circles/${circle.id}/items/new?exhibit=${exhibit.id}`}
+                  className={cn(buttonVariants({ variant: "outline" }), "mt-2")}
+                >
+                  頒布物を追加
+                </Link>
+              </Card>
             </li>
           );
         })}

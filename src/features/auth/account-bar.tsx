@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
 import { authClient } from "./client";
 import { saveCurrentUser, useCurrentUser } from "./current-user";
 
@@ -24,13 +26,11 @@ export function AccountBar() {
     <header className="mx-auto w-full max-w-md px-6 pt-3">
       <div className="flex items-center justify-between gap-4">
         <span className="truncate">{user?.name}</span>
-        <button type="button" onClick={logout} disabled={sending} className="min-h-11 shrink-0 font-bold text-accent disabled:opacity-60">
+        <Button variant="link" size="inline" onClick={logout} disabled={sending}>
           ログアウト
-        </button>
+        </Button>
       </div>
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <FieldError>{error}</FieldError>
     </header>
   );
 }

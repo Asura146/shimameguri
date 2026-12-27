@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Field, SubmitButton } from "@/components/form-parts";
+import { SubmitButton, TextField } from "@/components/form-parts";
+import { FieldError } from "@/components/ui/field";
 import { authClient } from "./client";
 import { saveCurrentUser } from "./current-user";
 import { useSkipIfLoggedIn } from "./use-skip-if-logged-in";
@@ -39,11 +40,9 @@ export function LoginForm() {
   return (
     // 画面の準備ができる前に押されても、パスワードが URL に載らないよう POST にしておく。
     <form method="post" onSubmit={login} className="flex flex-col gap-5">
-      <Field label="メールアドレス" name="email" type="email" autoComplete="username" required />
-      <Field label="パスワード" name="password" type="password" autoComplete="current-password" required />
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <TextField label="メールアドレス" name="email" type="email" autoComplete="username" required />
+      <TextField label="パスワード" name="password" type="password" autoComplete="current-password" required />
+      <FieldError>{error}</FieldError>
       <SubmitButton disabled={sending}>{sending ? "確認しています…" : "ログイン"}</SubmitButton>
     </form>
   );

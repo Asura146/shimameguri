@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type EventSummary, loadEvents } from "./api";
 import { formatDates } from "./format";
 import { groupEvents } from "./group-events";
@@ -30,10 +31,16 @@ function Section({ title, events }: { title: string; events: EventSummary[] }) {
       <ul className="flex flex-col gap-3">
         {events.map((event) => (
           <li key={event.id}>
-            <Link href={`/events/${event.id}`} className="flex flex-col gap-1 rounded-xl bg-white p-4 shadow-sm">
-              <span className="text-lg font-bold break-words">{event.name}</span>
-              <span>{formatDates(event.dates)}</span>
-              {event.venue && <span className="break-words">{event.venue}</span>}
+            <Link href={`/events/${event.id}`} className="block rounded-xl">
+              <Card className="gap-1">
+                <CardHeader>
+                  <CardTitle className="min-w-0 break-words">{event.name}</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-1">
+                  <span>{formatDates(event.dates)}</span>
+                  {event.venue && <span className="break-words">{event.venue}</span>}
+                </CardContent>
+              </Card>
             </Link>
           </li>
         ))}

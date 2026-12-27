@@ -24,7 +24,7 @@ export function EventHome() {
   // 保存のあとの読み直しで一覧は作り直されるので、絞り込みはここに持つ。
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
-  const { event, exhibits, purchases } = state.data;
+  const { event, exhibits, purchases, impulses } = state.data;
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
@@ -35,7 +35,7 @@ export function EventHome() {
         </Link>
       </div>
       <DaySwitch event={event} />
-      <Totals event={event} exhibits={exhibits} purchases={purchases} />
+      <Totals event={event} exhibits={exhibits} purchases={purchases} impulses={impulses} />
       <div className="grid grid-cols-2 gap-3">
         <Link href={`/events/${event.id}/today`} className={cn(buttonVariants({ variant: "outline" }))}>
           当日リスト

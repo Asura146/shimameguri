@@ -9,11 +9,13 @@ export const plannedAmount = ({ qty, item }: Pick<Counted, "qty" | "item">) =>
   item.price === null ? null : item.price * qty;
 
 /**
+ * impulses は突発購入。予算と比べられるよう、払った額を予定と支払済の両方に入れる。
  * 予定金額と支払済金額を合計する。開催日や担当者ごとに出すときは、先に絞って渡す。
  * 予定には購入済も含め、買わないと決まった売切と断念は含めない。金額が分からないものは、件数だけ数える。
  */
-export function summarize(purchases: Counted[]) {
-  const total = { planned: 0, unpriced: 0, paid: 0, unknownPaid: 0 };
+export function summarize(purchases: Counted[], impulses: { amount: number }[] = []) {
+  const impulse = impulses.reduce((sum, { amount }) => sum + amount, 0);
+  const total = { planned: impulse, unpriced: 0, paid: impulse, unknownPaid: 0, impulse };
   for (const purchase of purchases) {
     if (purchase.status === "sold_out" || purchase.status === "given_up") continue;
     const planned = plannedAmount(purchase);

@@ -1,22 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
+  /* 端末がダークモードでも、同じ薄灰色で出す。 */
+  color-scheme: light;
+  --background: #eceef0;
   --foreground: #171717;
-  --accent: #0f6e84;
+  --accent: #e76400;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {

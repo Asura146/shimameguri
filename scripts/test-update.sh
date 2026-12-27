@@ -72,7 +72,7 @@ hook_pid=$!
 
 touch "$work/notices" "$work/out"
 cp deploy/compose.yaml deploy/update.sh "$work/"
-printf 'IMAGE_TAG=%s\nAPP_BIND=127.0.0.1:%s\nPOSTGRES_PASSWORD=test-only\n' "$V1" "$PORT" >"$work/.env"
+printf 'IMAGE_TAG=%s\nAPP_BIND=127.0.0.1:%s\nPOSTGRES_PASSWORD=test-only\nBETTER_AUTH_SECRET=%s\nBETTER_AUTH_URL=http://127.0.0.1:%s\n' "$V1" "$PORT" "$(openssl rand -hex 32)" "$PORT" >"$work/.env"
 echo "http://127.0.0.1:$HOOK_PORT/secret-path" >"$work/discord-webhook"
 
 run() { PATH="$work/bin:$PATH" "$work/update.sh" "$@" >"$work/out" 2>&1; }

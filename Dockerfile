@@ -14,14 +14,15 @@ RUN npm run build
 # 必要な部品だけを1つのファイルにまとめる。node_modules ごと入れると、
 # 中身が同じでも更新のたびに数百MBを取り直すことになる。
 FROM deps AS migrate-build
-COPY src/server/db/migrate.ts ./
-RUN node_modules/.bin/esbuild migrate.ts --bundle --platform=node --target=node24 \
-      --external:pg-native --outfile=dist/migrate.cjs
+COPY src/server ./src/server
+RUN node_modules/.bin/esbuild src/server/db/migrate.ts src/server/set-user.ts --bundle \
+      --platform=node --target=node24 --external:pg-native \
+      --entry-names=[name] --out-extension:.js=.cjs --outdir=dist
 
-# マイグレーション用。app を入れ替える前に1回だけ動かす。
+# マイグレーション用。app を入れ替える前に1回だけ動かす。アカウントを作るコマンドも入れておく。
 FROM base AS migrate
 ENV NODE_ENV=production
-COPY --from=migrate-build /app/dist/migrate.cjs ./
+COPY --from=migrate-build /app/dist/ ./
 COPY drizzle ./drizzle
 ARG COMMIT_SHA=""
 LABEL org.opencontainers.image.source="https://github.com/Asura146/shimameguri" \

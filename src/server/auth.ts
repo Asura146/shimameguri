@@ -50,6 +50,9 @@ export function createAuth(db: Database) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+/** ログインを確かめたあとの API で使える値。 */
+export type UserEnv = { Variables: { user: Auth["$Infer"]["Session"]["user"] } };
+
 let auth: Auth | undefined;
 
 export const getAuth = () => (auth ??= createAuth(getDb()));

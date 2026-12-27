@@ -39,7 +39,8 @@ check() { # 説明 実際 期待
 }
 
 (cd "$work" && docker compose up -d --wait >"$work/out" 2>&1)
-sql "insert into events (name) values ('SECRET-MARKER')" >/dev/null
+sql "with owner as (insert into users (name, email) values ('確認用', 'test@example.com') returning id)
+  insert into events (name, owner_id, template_id) select 'SECRET-MARKER', owner.id, t.id from owner, event_templates t limit 1" >/dev/null
 
 # --- 保存 ---
 run

@@ -1,12 +1,11 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { type Auth, getAuth } from "./auth";
+import { type Auth, getAuth, type UserEnv } from "./auth";
+import { type Database, getDb } from "./db";
+import { eventRoutes, eventTemplateRoutes } from "./events";
 
-type User = Auth["$Infer"]["Session"]["user"];
-type Env = { Variables: { user: User } };
-
-export function createApp(auth: () => Auth) {
-  const requireUser = createMiddleware<Env>(async (c, next) => {
+export function createApp(auth: () => Auth, db: () => Database) {
+  const requireUser = createMiddleware<UserEnv>(async (c, next) => {
     const session = await auth().api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "ログインしてください" }, 401);
     c.set("user", session.user);
@@ -14,7 +13,7 @@ export function createApp(auth: () => Auth) {
   });
 
   return (
-    new Hono<Env>()
+    new Hono<UserEnv>()
       .basePath("/api")
       // 途中のキャッシュに残って、ほかの人に見えたり古い内容が返ったりしないようにする。
       .use(async (c, next) => {
@@ -32,8 +31,10 @@ export function createApp(auth: () => Auth) {
         const { id, name, email } = c.get("user");
         return c.json({ id, name, email });
       })
+      .route("/event-templates", eventTemplateRoutes(db))
+      .route("/events", eventRoutes(db))
   );
 }
 
-export const app = createApp(getAuth);
+export const app = createApp(getAuth, getDb);
 export type AppType = typeof app;

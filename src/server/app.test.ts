@@ -24,7 +24,7 @@ beforeEach(async () => {
   await db.delete(users);
   await setUser(db, { email: EMAIL, name: "持ち主", password: PASSWORD });
   const auth = createAuth(db);
-  app = createApp(() => auth);
+  app = createApp(() => auth, () => db);
 });
 
 afterEach(() => {
@@ -112,7 +112,7 @@ describe("ログイン", () => {
   test("本番では、続けて間違えると止める。ほかの人は巻き込まない", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const auth = createAuth(db);
-    app = createApp(() => auth);
+    app = createApp(() => auth, () => db);
     const from = (ip: string) =>
       post("/auth/sign-in/email", { email: EMAIL, password: "wrong-password-here" }, { "CF-Connecting-IP": ip });
     const statuses = [];
@@ -179,7 +179,7 @@ describe("新規登録", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const auth = createAuth(db);
-      app = createApp(() => auth);
+      app = createApp(() => auth, () => db);
       const from = async (ip: string) => (await signUp({ password: "short" }, { "CF-Connecting-IP": ip })).status;
       for (let i = 0; i < 10; i++) expect(await from("203.0.113.1")).toBe(400);
       expect(await from("203.0.113.1")).toBe(429);

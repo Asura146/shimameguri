@@ -1,6 +1,7 @@
 import { normalizeSpace, type Space } from "@/lib/parser/space";
 
 type Exhibit = {
+  id: string;
   dayId: string;
   spaceRaw: string;
   space: Space | null;
@@ -8,7 +9,7 @@ type Exhibit = {
   circle: { name: string; authors: { name: string; xHandle: string }[] };
 };
 
-export type SortKey = "space" | "visit";
+export type SortKey = "space" | "visit" | "priority";
 
 const normalizeText = (text: string) => text.normalize("NFKC").toLowerCase();
 
@@ -24,10 +25,16 @@ function matches({ circle, spaceRaw }: Exhibit, word: string) {
 /** 選べるホール。一覧に出てくる順に並べる。 */
 export const hallsOf = (exhibits: Exhibit[]) => [...new Set(exhibits.flatMap(({ space }) => space?.hall ?? []))];
 
-/** 絞り込んで並べ替える。exhibits はスペース順に並んでいるものを渡す。 */
+/** 絞り込んで並べ替える。exhibits はスペース順に並んでいるもの、ranks は配置ごとの優先度(小さいほど先)を渡す。 */
 export function arrange<T extends Exhibit>(
   exhibits: T[],
-  { dayIds, hall, search, sort }: { dayIds: string[]; hall: string; search: string; sort: SortKey },
+  {
+    dayIds,
+    hall,
+    search,
+    sort,
+    ranks,
+  }: { dayIds: string[]; hall: string; search: string; sort: SortKey; ranks: Map<string, number> },
 ): T[] {
   const words = search.split(/\s+/).filter(Boolean);
   const found = exhibits.filter(
@@ -37,8 +44,8 @@ export function arrange<T extends Exhibit>(
       words.every((word) => matches(exhibit, word)),
   );
   if (sort === "space") return found;
-  // 巡回順は日ごとに付けるので、日をまたいでは比べない。決めていないものは、その日の最後に置く。
-  const order = ({ visitOrder }: T) => visitOrder ?? Infinity;
+  // 巡回順は日ごとに付けるので、日をまたいでは比べない。順番や優先度の無いものは、その日の最後に置く。
+  const order = ({ id, visitOrder }: T) => (sort === "visit" ? visitOrder : ranks.get(id)) ?? Infinity;
   return dayIds.flatMap((dayId) =>
     found
       .filter((exhibit) => exhibit.dayId === dayId)

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { inputClass, Labeled } from "@/components/form-parts";
 import type { EventDetail } from "@/features/events/api";
 import { useSelectedDay } from "@/features/events/selected-day";
+import type { Purchase } from "@/features/purchases/api";
+import { priorityRanks } from "@/features/purchases/summary";
 import type { ListedExhibit } from "./api";
 import { arrange, hallsOf, type SortKey } from "./arrange";
 import { SpaceText } from "./space-text";
@@ -15,11 +17,13 @@ export const NO_FILTER: Filter = { search: "", sort: "space", hall: "" };
 export function CircleList({
   event,
   exhibits,
+  purchases,
   filter,
   changeFilter,
 }: {
   event: EventDetail;
   exhibits: ListedExhibit[];
+  purchases: Purchase[];
   filter: Filter;
   changeFilter: (change: Partial<Filter>) => void;
 }) {
@@ -32,7 +36,7 @@ export function CircleList({
   const halls = hallsOf(inDays);
   // 選んだホールが、切り替えた日に無ければ絞り込まない。
   const hall = halls.includes(filter.hall) ? filter.hall : "";
-  const shown = arrange(inDays, { dayIds, hall, search, sort });
+  const shown = arrange(inDays, { dayIds, hall, search, sort, ranks: priorityRanks(purchases) });
 
   return (
     <>
@@ -59,6 +63,7 @@ export function CircleList({
               <select value={sort} onChange={(change) => changeFilter({ sort: change.target.value as SortKey })} className={inputClass}>
                 <option value="space">スペース順</option>
                 <option value="visit">巡回順</option>
+                <option value="priority">優先度順</option>
               </select>
             </Labeled>
             {halls.length > 0 && (

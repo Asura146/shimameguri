@@ -18,7 +18,7 @@ export function EventHome() {
   // 保存のあとの読み直しで一覧は作り直されるので、絞り込みはここに持つ。
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
-  const { event, exhibits } = state.data;
+  const { event, exhibits, purchases } = state.data;
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
@@ -34,6 +34,7 @@ export function EventHome() {
       <CircleList
         event={event}
         exhibits={exhibits}
+        purchases={purchases}
         filter={filter}
         changeFilter={(change) => setFilter({ ...filter, ...change })}
       />

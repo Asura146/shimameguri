@@ -50,6 +50,23 @@ const withLabels = <T extends { date: string }>(days: T[]) =>
 
 const dayColumns = { id: eventDays.id, date: eventDays.date, budget: eventDays.budget };
 
+/** 送られた内容が、保存済みのイベントと同じか。開催日の順番は問わない。 */
+async function isSaved(db: Database, { id, days, ...values }: z.infer<typeof createInput>) {
+  const { name, venue, memo, templateId, budget } = events;
+  const [saved] = await db.select({ name, venue, memo, templateId, budget }).from(events).where(eq(events.id, id));
+  const savedDays = await db
+    .select({ date: eventDays.date, budget: eventDays.budget })
+    .from(eventDays)
+    .where(eq(eventDays.eventId, id));
+  const budgets = new Map(savedDays.map((day) => [day.date, day.budget]));
+  return (
+    saved !== undefined &&
+    (Object.keys(saved) as (keyof typeof saved)[]).every((key) => saved[key] === values[key]) &&
+    savedDays.length === days.length &&
+    days.every((day) => budgets.get(day.date) === day.budget)
+  );
+}
+
 /** 画面を開いた後に、イベントが変わっていた。 */
 class Conflict extends Error {}
 
@@ -100,12 +117,13 @@ export function eventRoutes(getDb: () => Database) {
     })
     .post("/", validJson(createInput), async (c) => {
       const db = getDb();
-      const { days, ...values } = c.req.valid("json");
+      const input = c.req.valid("json");
+      const { days, ...values } = input;
       if (days.some((day) => day.id) || !(await templateExists(db, values.templateId))) {
         return c.json({ error: "入力した内容を確かめてください" }, 400);
       }
       const userId = c.get("user").id;
-      const id = await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const [event] = await tx
           .insert(events)
           .values({ ...values, ownerId: userId })
@@ -117,14 +135,17 @@ export function eventRoutes(getDb: () => Database) {
             .select({ id: events.id })
             .from(events)
             .where(and(eq(events.id, values.id), eq(events.ownerId, userId)));
-          return existing?.id;
+          return existing && { id: existing.id, created: false };
         }
         await tx.insert(eventMembers).values({ eventId: event.id, userId, role: "owner" });
         await tx.insert(eventDays).values(days.map(({ date, budget }) => ({ eventId: event.id, date, budget })));
-        return event.id;
+        return { id: event.id, created: true };
       });
-      if (!id) return c.json({ error: "入力した内容を確かめてください" }, 400);
-      return c.json({ id }, 201);
+      if (!result) return c.json({ error: "入力した内容を確かめてください" }, 400);
+      if (!result.created && !(await isSaved(db, input))) {
+        return c.json({ error: "このイベントは、別の内容で作成済みです" }, 409);
+      }
+      return c.json({ id: result.id }, 201);
     })
     .get("/:eventId", async (c) => {
       const db = getDb();

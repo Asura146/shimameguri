@@ -1,10 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "@/server/event-rules";
-import { createEvent, deleteEvent, type EventDetail, type EventTemplate, type EventValues, updateEvent } from "./api";
+import {
+  createEvent,
+  deleteEvent,
+  type EventDetail,
+  type EventTemplate,
+  type EventValues,
+  updateEvent,
+} from "./api";
 import { formatYen, nextDate, parseYen } from "./format";
 import { selectDay } from "./selected-day";
 
@@ -15,7 +23,9 @@ const yenText = (amount: number | null) => amount?.toString() ?? "";
 const BUDGET_ERROR = `予算は、${formatYen(BUDGET_MAX)}までの数字で入力してください`;
 
 /** event が無ければ、新しく作る画面になる。 */
-export function EventForm({ templates, event }: { templates: EventTemplate[]; event?: EventDetail }) {
+export function EventForm({ templates, event: loaded }: { templates: EventTemplate[]; event?: EventDetail }) {
+  // 開いたときのまま持つ。読み直したものに替えると、version だけ新しくなり、古い入力で上書きできてしまう。
+  const [event] = useState(loaded);
   const router = useRouter();
   const [days, setDays] = useState<DayRow[]>(
     () =>
@@ -23,11 +33,10 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
         { key: 0, date: "", budget: "" },
       ],
   );
-  // 入力と同じく、開いたときのまま持つ。読み直した event の version を使うと、古い内容で上書きできてしまう。
-  const [version] = useState(event?.version);
   // やり直しても同じイベントになるよう、フォームごとに1回だけ決める。
   const [newId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState("");
+  const [alreadyCreated, setAlreadyCreated] = useState(false);
   const [sending, setSending] = useState(false);
 
   // 応答を待つ間にほかの画面へ移っていたら、そこから勝手に移動させない。
@@ -83,14 +92,18 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
       return;
     }
     setError("");
+    setAlreadyCreated(false);
     setSending(true);
-    const result =
-      event && version !== undefined
-        ? await updateEvent(event.id, { ...input, version })
-        : await createEvent({ ...input, id: newId });
+    const result = event
+      ? await updateEvent(event.id, { ...input, version: event.version })
+      : await createEvent({ ...input, id: newId });
     if ("error" in result) {
       setSending(false);
-      setError(result.error);
+      if (!event && result.status === 409) {
+        setAlreadyCreated(true);
+      } else {
+        setError(result.error);
+      }
       return;
     }
     leave(`/events/${result.id}`);
@@ -166,6 +179,14 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
       <p role="alert" className="text-red-700 empty:hidden">
         {error}
       </p>
+      {alreadyCreated && (
+        <div role="alert" className="flex flex-col gap-2 rounded-xl border border-red-700 bg-white p-4">
+          <p>前の送信で、イベントは作成済みです。いまの入力は保存していません。直すときは、作成済みのイベントを編集してください。</p>
+          <Link href={`/events/${newId}`} replace className="flex min-h-11 items-center self-start font-bold text-accent">
+            作成済みのイベントを開く
+          </Link>
+        </div>
+      )}
       <SubmitButton disabled={sending}>{event ? "保存する" : "作る"}</SubmitButton>
       {event && (
         <button

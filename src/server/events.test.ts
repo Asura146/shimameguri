@@ -127,13 +127,27 @@ describe("作成のやり直し", () => {
   test("同じ ID で続けて送っても、1件だけ作って同じ ID を返す", async () => {
     const body = input();
     const results = await Promise.all([1, 2].map(() => send(owner, "POST", "/events", body)));
-    results.push(await send(owner, "POST", "/events", { ...body, name: "やり直し" }));
+    results.push(await send(owner, "POST", "/events", { ...body, days: body.days.toReversed() }));
     for (const res of results) {
       expect(res.status).toBe(201);
       expect(await res.json()).toEqual({ id: body.id });
     }
     expect([await db.$count(events), await db.$count(eventMembers), await db.$count(eventDays)]).toEqual([1, 1, 2]);
-    expect((await read(body.id)).name).toBe("冬コミ");
+  });
+
+  test.each<[string, object]>([
+    ["名前", { name: "夏コミ" }],
+    ["予算", { budget: null }],
+    ["メモ", { memo: "追記" }],
+    ["開催日の数", { days: [{ date: "2026-12-30", budget: 30000 }] }],
+    ["日付", { days: [{ date: "2026-12-30", budget: 30000 }, { date: "2027-01-01", budget: null }] }],
+    ["開催日の予算", { days: [{ date: "2026-12-30", budget: 50000 }, { date: "2026-12-31", budget: null }] }],
+  ])("%sを直してから同じ ID で送ると 409 になり、前の内容のまま残る", async (_label, changes) => {
+    const id = await create();
+    const before = await read(id);
+    expect((await send(owner, "POST", "/events", { ...input(changes), id })).status).toBe(409);
+    expect(await read(id)).toEqual(before);
+    expect(await db.$count(events)).toBe(1);
   });
 
   test("ほかの人のイベントの ID では作れず、そのイベントも変わらない", async () => {

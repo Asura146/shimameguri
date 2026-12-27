@@ -55,9 +55,10 @@ const OFFLINE = "通信できません。電波のあるところで試してく
 const errorFor = (status: number, action: string) =>
   SAVE_ERRORS[status] ?? `${action}できませんでした。時間をおいて試してください`;
 
-type SaveResult = { id: string } | { error: string };
+/** status は、サーバから断られたときだけ入る。 */
+type SaveResult = { id: string } | { error: string; status?: number };
 
-/** 応答が届かずにやり直すときは、同じ id で呼ぶ。 */
+/** 応答が届かずにやり直すときは、同じ id で呼ぶ。前の送信で別の内容のまま作られていたら 409 になる。 */
 export const createEvent = (json: CreateInput) => save(() => api.events.$post({ json }));
 
 export const updateEvent = (eventId: string, json: UpdateInput) =>
@@ -68,7 +69,7 @@ async function save(
 ): Promise<SaveResult> {
   try {
     const res = await request();
-    return res.ok ? await res.json() : { error: errorFor(res.status, "保存") };
+    return res.ok ? await res.json() : { error: errorFor(res.status, "保存"), status: res.status };
   } catch {
     return { error: OFFLINE };
   }

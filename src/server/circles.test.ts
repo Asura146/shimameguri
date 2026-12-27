@@ -102,6 +102,7 @@ describe("登録と表示", () => {
       exhibits: [place(day2, "西1 な-06b", { visitOrder: 3, memo: "外周" }), place(day1)],
     });
     expect(await read(id)).toEqual({
+      iconImageId: null,
       id,
       name: "しま屋",
       authors: [{ name: "しま子", xHandle: "shima_ko" }],
@@ -113,6 +114,7 @@ describe("登録と表示", () => {
           spaceRaw: "東ア-01a",
           space: { hall: "東", block: "ア", number: 1, side: "a" },
           visitOrder: null,
+          menuImageIds: [],
           memo: "",
         },
         {
@@ -121,6 +123,7 @@ describe("登録と表示", () => {
           spaceRaw: "西1 な-06b",
           space: { hall: "西1", block: "な", number: 6, side: "b" },
           visitOrder: 3,
+          menuImageIds: [],
           memo: "外周",
         },
       ],
@@ -135,7 +138,7 @@ describe("登録と表示", () => {
     ];
     const id = await create({ authors });
     expect((await read(id)).authors).toEqual(authors);
-    expect((await list())[0].circle).toEqual({ id, name: "しま屋", authors });
+    expect((await list())[0].circle).toEqual({ id, name: "しま屋", iconImageId: null, authors });
 
     expect((await put(id, { authors: [authors[2], authors[0]] })).status).toBe(200);
     expect((await read(id)).authors).toEqual([authors[2], authors[0]]);

@@ -44,6 +44,7 @@ async function readImpulses(db: Database, eventId: string, where?: SQL) {
       dayId: sql<string | null>`coalesce(${exhibits.dayId}, ${purchases.dayId})`,
       exhibitId: exhibits.id,
       itemId: purchases.linkedItemId,
+      imageId: purchases.imageId,
     })
     .from(purchases)
     .leftJoin(items, eq(items.id, purchases.linkedItemId))

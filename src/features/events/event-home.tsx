@@ -1,20 +1,22 @@
 "use client";
 
+import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { loadCircles } from "@/features/circles/api";
 import { CircleList, type Filter, NO_FILTER } from "@/features/circles/circle-list";
 import { Totals } from "@/features/purchases/totals";
+import { cn } from "@/lib/utils";
 import type { EventDetail } from "./api";
 import { DaySwitch } from "./day-switch";
 import { formatDates, formatYen } from "./format";
 import { LoadStatus, StaleNotice } from "./load-status";
 import { useSelectedDay } from "./selected-day";
 import { useLoad } from "./use-load";
-
-const listLinkClass =
-  "flex min-h-12 items-center justify-center rounded-xl border border-foreground/40 bg-white font-bold";
 
 export function EventHome() {
   const { eventId } = useParams<{ eventId: string }>();
@@ -28,17 +30,17 @@ export function EventHome() {
       {state.stale && <StaleNotice retry={retry} />}
       <div className="flex items-start justify-between gap-4">
         <h1 className="min-w-0 text-2xl font-bold break-words">{event.name}</h1>
-        <Link href={`/events/${event.id}/edit`} className="-my-1.5 flex min-h-11 shrink-0 items-center font-bold text-accent">
+        <Link href={`/events/${event.id}/edit`} className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}>
           編集
         </Link>
       </div>
       <DaySwitch event={event} />
       <Totals event={event} exhibits={exhibits} purchases={purchases} />
       <div className="grid grid-cols-2 gap-3">
-        <Link href={`/events/${event.id}/today`} className={listLinkClass}>
+        <Link href={`/events/${event.id}/today`} className={cn(buttonVariants({ variant: "outline" }))}>
           当日リスト
         </Link>
-        <Link href={`/events/${event.id}/purchases`} className={listLinkClass}>
+        <Link href={`/events/${event.id}/purchases`} className={cn(buttonVariants({ variant: "outline" }))}>
           購入リスト
         </Link>
       </div>
@@ -59,18 +61,26 @@ export function EventHome() {
 function EventInfo({ event }: { event: EventDetail }) {
   const day = useSelectedDay(event);
   return (
-    <details className="rounded-xl bg-white px-4 shadow-sm">
-      <summary className="min-h-11 cursor-pointer py-2.5 font-bold">予算・会場など</summary>
-      <dl className="flex flex-col gap-4 pt-1 pb-4">
-        {/* 1日だけのイベントでは切り替えが無いので、両方の予算を出す。 */}
-        {(!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} />}
-        {day && <Item title={`${day.label}の予算`} value={formatYen(day.budget)} />}
-        <Item title="開催日" value={formatDates(event.days.map(({ date }) => date))} />
-        {event.venue && <Item title="会場" value={event.venue} />}
-        <Item title="テンプレート" value={event.template.name} />
-        {event.memo && <Item title="メモ" value={event.memo} />}
-      </dl>
-    </details>
+    <Card className="gap-0 py-0">
+      <Collapsible>
+        <CollapsibleTrigger className="group flex min-h-12 w-full items-center justify-between rounded-xl px-4 font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+          予算・会場など
+          <ChevronDownIcon
+            aria-hidden
+            className="size-5 text-muted-foreground transition-transform group-data-panel-open:rotate-180"
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent render={<dl />} className="flex flex-col gap-4 px-4 pt-1 pb-4">
+          {/* 1日だけのイベントでは切り替えが無いので、両方の予算を出す。 */}
+          {(!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} />}
+          {day && <Item title={`${day.label}の予算`} value={formatYen(day.budget)} />}
+          <Item title="開催日" value={formatDates(event.days.map(({ date }) => date))} />
+          {event.venue && <Item title="会場" value={event.venue} />}
+          <Item title="テンプレート" value={event.template.name} />
+          {event.memo && <Item title="メモ" value={event.memo} />}
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   );
 }
 

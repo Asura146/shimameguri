@@ -1,13 +1,13 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
 import { formatYen } from "@/features/events/format";
 import { AmountText } from "@/features/purchases/amount-text";
 import type { Purchase } from "@/features/purchases/api";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/purchases/labels";
 import { plannedAmount } from "@/features/purchases/summary";
 import { useRecord } from "@/features/purchases/use-record";
-
-const buttonClass = "min-h-16 rounded-xl text-lg font-bold disabled:opacity-60";
 
 /** 買う物1つ。大きなボタンで、購入済か売切を記録する。 */
 export function TodayRow({
@@ -42,28 +42,22 @@ export function TodayRow({
       </div>
       {status === "planned" ? (
         <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            aria-label={`${item.title}を購入済にする`}
-            disabled={sending}
-            onClick={() => change("bought")}
-            className={`${buttonClass} bg-accent text-white`}
-          >
+          <Button aria-label={`${item.title}を購入済にする`} disabled={sending} onClick={() => change("bought")} size="lg">
             {STATUS_LABELS.bought}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             aria-label={`${item.title}を売切にする`}
             disabled={sending}
             onClick={() => change("sold_out")}
-            className={`${buttonClass} border border-foreground/40 bg-white`}
+            variant="outline"
+            size="lg"
           >
             {STATUS_LABELS.sold_out}
-          </button>
+          </Button>
         </div>
       ) : (
         // ボタンと同じ高さにして、押したあとに下の行が動かないようにする。
-        <div className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-background px-4">
+        <div className="flex min-h-16 items-center justify-between gap-3 rounded-lg bg-muted px-4">
           <p role="status" className="font-bold">
             {STATUS_LABELS[status]}
             {status === "bought" && (
@@ -72,20 +66,18 @@ export function TodayRow({
               </span>
             )}
           </p>
-          <button
-            type="button"
+          <Button
             aria-label={`${item.title}を未購入に戻す`}
             disabled={sending}
             onClick={() => change("planned")}
-            className="min-h-16 shrink-0 px-2 font-bold text-accent disabled:opacity-60"
+            variant="link"
+            className="min-h-16 px-2"
           >
             元に戻す
-          </button>
+          </Button>
         </div>
       )}
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <FieldError>{error}</FieldError>
     </div>
   );
 }

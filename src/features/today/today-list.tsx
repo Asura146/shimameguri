@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Card } from "@/components/ui/card";
 import { loadCircle, loadCircles } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
 import { DaySwitch } from "@/features/events/day-switch";
@@ -54,26 +55,31 @@ function List({ event, exhibits, purchases, onRecorded }: Loaded & { onRecorded:
             {days.length > 1 && <h2 className="font-bold">{label}</h2>}
             <ul className="flex flex-col gap-3">
               {inDay.map(({ exhibit, rows }) => (
-                <li key={exhibit.id} className="rounded-xl bg-white px-4 pt-2 shadow-sm">
-                  <Link href={`/events/${event.id}/circles/${exhibit.circle.id}`} className="flex min-h-11 flex-col justify-center pb-2">
-                    <span className="text-2xl font-bold break-words">
-                      <SpaceText {...exhibit} />
-                    </span>
-                    <span className="font-bold break-words">{exhibit.circle.name}</span>
-                    {exhibit.memo && <span className="text-sm break-words whitespace-pre-wrap">{exhibit.memo}</span>}
-                  </Link>
-                  <ul>
-                    {rows.map((purchase) => (
-                      <li key={purchase.id} className="border-t border-foreground/20 py-3">
-                        <TodayRow
-                          eventId={event.id}
-                          purchase={purchase}
-                          onRecord={() => keep(purchase.id)}
-                          onRecorded={onRecorded}
-                        />
-                      </li>
-                    ))}
-                  </ul>
+                <li key={exhibit.id}>
+                  <Card className="gap-0 px-4 pt-2 pb-0">
+                    <Link
+                      href={`/events/${event.id}/circles/${exhibit.circle.id}`}
+                      className="flex min-h-11 flex-col justify-center pb-2"
+                    >
+                      <span className="text-2xl font-bold break-words">
+                        <SpaceText {...exhibit} />
+                      </span>
+                      <span className="font-bold break-words">{exhibit.circle.name}</span>
+                      {exhibit.memo && <span className="text-sm break-words whitespace-pre-wrap">{exhibit.memo}</span>}
+                    </Link>
+                    <ul>
+                      {rows.map((purchase) => (
+                        <li key={purchase.id} className="border-t py-3">
+                          <TodayRow
+                            eventId={event.id}
+                            purchase={purchase}
+                            onRecord={() => keep(purchase.id)}
+                            onRecorded={onRecorded}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
                 </li>
               ))}
             </ul>

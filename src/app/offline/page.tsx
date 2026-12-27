@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "通信できません" };
 
@@ -10,7 +11,7 @@ export default function Offline() {
       <p>この画面は、電波のあるところで開いてください。</p>
       {/* 圏外では Link の画面切り替えに必要なデータを取れないので、ふつうのリンクで開き直す。 */}
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/" className="flex min-h-12 items-center justify-center rounded-xl bg-accent font-bold text-white">
+      <a href="/" className={buttonVariants()}>
         最初の画面へ
       </a>
     </main>

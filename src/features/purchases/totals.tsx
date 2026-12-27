@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "@/components/ui/card";
 import type { ListedExhibit } from "@/features/circles/api";
 import type { EventDetail } from "@/features/events/api";
 import { formatYen } from "@/features/events/format";
@@ -23,7 +24,7 @@ export function Totals({
   // 1日だけのイベントでは、どちらか決めてあるほうの予算を出す。
   const budget = !day ? event.budget : event.days.length === 1 ? (day.budget ?? event.budget) : day.budget;
   return (
-    <section aria-label={`${day && event.days.length > 1 ? day.label : "イベント全体"}の集計`} className="rounded-xl bg-white p-4 shadow-sm">
+    <Card role="region" aria-label={`${day && event.days.length > 1 ? day.label : "イベント全体"}の集計`} className="px-4">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
         <div>
           <dt className="text-sm">予定金額</dt>
@@ -42,6 +43,6 @@ export function Totals({
           </div>
         )}
       </dl>
-    </section>
+    </Card>
   );
 }

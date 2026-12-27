@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 /** Service Worker を登録し、新しい版が届いたら知らせる。 */
 export function ServiceWorker() {
@@ -55,9 +56,9 @@ export function ServiceWorker() {
       className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-xl bg-foreground p-3 pl-4 text-background shadow-lg"
     >
       <span>新しい版があります</span>
-      <button type="button" onClick={update} className="min-h-11 rounded-lg bg-background px-4 font-bold text-foreground">
+      <Button variant="secondary" onClick={update}>
         更新
-      </button>
+      </Button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Dexie, type Table } from "dexie";
 import type { LoadedEvent } from "@/features/circles/api";
+import type { ImpulseInput } from "@/features/impulse/api";
 import type { PurchaseState } from "@/features/purchases/api";
 
 /** 「当日用ダウンロード」で端末に保存した、イベント1つ分の内容。 */
@@ -23,14 +24,26 @@ export type RecordEntry = PurchaseState & {
   syncedAt?: number;
 };
 
+/** この端末で記録した突発購入。state の意味は RecordEntry と同じ。 */
+export type ImpulseEntry = ImpulseInput & {
+  userId: string;
+  eventId: string;
+  state: RecordEntry["state"];
+  syncedAt?: number;
+};
+
 type OfflineDb = Dexie & {
   events: Table<SavedEvent, [string, string]>;
   records: Table<RecordEntry, [string, string]>;
+  impulses: Table<ImpulseEntry, [string, string]>;
 };
 
-/** 1台を何人かで使っても混ざらないよう、どちらもログインしている人ごとに分ける。 */
+/** 1台を何人かで使っても混ざらないよう、どれもログインしている人ごとに分ける。 */
 export const db = new Dexie("shimameguri") as OfflineDb;
 db.version(1).stores({
   events: "[userId+eventId], userId",
   records: "[userId+purchaseId], userId, [userId+eventId], [userId+state]",
+});
+db.version(2).stores({
+  impulses: "[userId+id], userId, [userId+eventId], [userId+state]",
 });

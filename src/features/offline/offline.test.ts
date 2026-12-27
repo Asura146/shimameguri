@@ -1,11 +1,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { LoadedEvent } from "@/features/circles/api";
+import type { sendImpulse } from "@/features/impulse/api";
 import type { recordPurchase } from "@/features/purchases/api";
 import { db } from "./db";
-import { addRecord, applyRecords } from "./records";
+import { addImpulse, applyImpulses } from "./impulses";
+import { addRecord, applyRecords, countWaiting, discardRejected } from "./records";
 import { forgetUser, readSavedCircle, readSavedCircles, readSavedEvents, refreshSaved, saveEvent } from "./saved-events";
-import { sendWaiting } from "./sync";
+import { sendWaiting, sendWaitingImpulses } from "./sync";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 30, 1, minute)).toISOString();
 const purchase = (id: string, changes: object = {}) => ({
@@ -25,6 +27,8 @@ const loaded = (purchases = [purchase("p1"), purchase("p2")]) =>
       { id: "ex2", dayId: "d1", circle: { id: "c2", name: "別の店", authors: [] } },
     ],
     purchases,
+    impulses: [],
+    readAt: Date.now(),
   }) as unknown as LoadedEvent;
 
 const me = { userId: "u1", eventId: "e1" };
@@ -42,6 +46,7 @@ beforeEach(async () => {
   vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ id: "u1", name: "私" }) });
   await db.events.clear();
   await db.records.clear();
+  await db.impulses.clear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -142,4 +147,77 @@ test("ほかの人の内容は見えず、ログアウトで消えるのは自�
   await forgetUser("u1");
   expect((await db.events.toArray()).map(({ userId }) => userId)).toEqual(["u2"]);
   expect(await db.records.count()).toBe(1);
+});
+
+const snack = { place: "東ア-01a", amount: 300, dayId: "d1" };
+/** 受け取った突発購入を、そのまま保存するサーバ。 */
+const acceptImpulse = () =>
+  vi.fn<typeof sendImpulse>(async (_eventId, input) => ({
+    result: "saved",
+    saved: { ...input, assigneeId: "u1", version: 1, exhibitId: null, itemId: null },
+  }));
+const impulseEntries = () => db.impulses.toArray();
+
+test("圏外で記録した突発購入は一覧に出て、通信が戻ると同じ ID で送り、保存した内容にも残る", async () => {
+  await saveEvent("u1", loaded());
+  await addImpulse(me, snack);
+  expect(await countWaiting("u1")).toBe(1);
+  const shown = applyImpulses((await readSavedCircles("e1"))!, await impulseEntries());
+  expect(shown.impulses).toMatchObject([snack]);
+
+  const lost = vi.fn<typeof sendImpulse>(async () => ({ result: "failed" }));
+  await sendWaitingImpulses("u1", lost);
+  expect(await countWaiting("u1")).toBe(1);
+
+  const send = acceptImpulse();
+  await sendWaitingImpulses("u1", send);
+  await sendWaitingImpulses("u1", send);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]).toEqual(lost.mock.calls[0]);
+  expect(await countWaiting("u1")).toBe(0);
+  await db.impulses.clear();
+  expect((await readSavedCircles("e1"))!.impulses).toMatchObject([snack]);
+});
+
+test("同期の前に読み始めた一覧には足し、後で読んだ一覧に無ければ消されたとみなす", async () => {
+  await addImpulse(me, snack);
+  await sendWaitingImpulses("u1", acceptImpulse());
+  const [entry] = await impulseEntries();
+  const readAt = (time: number) => ({ ...loaded(), readAt: time });
+  expect(applyImpulses(readAt(entry.syncedAt! - 1), [entry]).impulses).toHaveLength(1);
+  expect(applyImpulses(readAt(entry.syncedAt! + 1), [entry]).impulses).toEqual([]);
+  // 読んだ一覧にもあれば、二重に数えず、読んだほうを使う。
+  const edited = { ...snack, id: entry.id, amount: 500 } as unknown as LoadedEvent["impulses"][number];
+  expect(applyImpulses({ ...readAt(0), impulses: [edited] }, [entry]).impulses).toEqual([edited]);
+});
+
+test("同期待ちの突発購入は、記録した順に並ぶ", () => {
+  const waiting = (id: string, minute: number) => ({ ...me, ...snack, id, recordedAt: at(minute), state: "waiting" as const });
+  const { impulses } = applyImpulses(loaded(), [waiting("a", 9), waiting("b", 1)]);
+  expect(impulses.map(({ id }) => id)).toEqual(["b", "a"]);
+});
+
+test("断られた突発購入は一覧に出さず、知らせを閉じるまで端末に残す", async () => {
+  await addImpulse(me, snack);
+  await sendWaitingImpulses("u1", async () => ({ result: "rejected" }));
+  expect(await impulseEntries()).toMatchObject([{ ...snack, state: "rejected" }]);
+  expect(applyImpulses(loaded(), await impulseEntries()).impulses).toEqual([]);
+  await discardRejected("u1");
+  expect(await impulseEntries()).toEqual([]);
+});
+
+test("前の版で保存した、突発購入の無い内容も読める", async () => {
+  const { event, exhibits, purchases } = loaded();
+  await db.events.put({ ...me, savedAt: 0, data: { event, exhibits, purchases } as LoadedEvent });
+  expect((await readSavedCircles("e1"))!.impulses).toEqual([]);
+  await addImpulse(me, snack);
+  await sendWaitingImpulses("u1", acceptImpulse());
+  expect((await readSavedCircles("e1"))!.impulses).toHaveLength(1);
+});
+
+test("突発購入も、ログアウトで自分のものだけ消える", async () => {
+  await addImpulse(me, snack);
+  await addImpulse({ ...me, userId: "u2" }, snack);
+  await forgetUser("u1");
+  expect((await impulseEntries()).map(({ userId }) => userId)).toEqual(["u2"]);
 });

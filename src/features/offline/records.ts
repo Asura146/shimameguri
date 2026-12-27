@@ -42,9 +42,15 @@ export async function addRecord(
 }
 
 /** 同期待ちの数。端末内DBを使えなければ、記録も無い。 */
-export const countWaiting = (userId: string) =>
-  db.records.where("[userId+state]").equals([userId, "waiting"]).count().catch(() => 0);
+export async function countWaiting(userId: string) {
+  const counts = [db.records, db.impulses].map((table) =>
+    table.where("[userId+state]").equals([userId, "waiting"]).count().catch(() => 0),
+  );
+  return (await Promise.all(counts)).reduce((sum, count) => sum + count, 0);
+}
 
 /** 断られた記録の知らせを閉じる。 */
 export const discardRejected = (userId: string) =>
-  db.records.where("[userId+state]").equals([userId, "rejected"]).delete();
+  Promise.all(
+    [db.records, db.impulses].map((table) => table.where("[userId+state]").equals([userId, "rejected"]).delete()),
+  );

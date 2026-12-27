@@ -12,6 +12,8 @@ import { type LoadedEvent, loadCircle, loadCircles } from "@/features/circles/ap
 import { formatDate } from "@/features/events/format";
 import { LoadStatus } from "@/features/events/load-status";
 import { discardLoaded, useLoad } from "@/features/events/use-load";
+import { ImageField, useImageField } from "@/features/images/image-field";
+import { forgetPhoto } from "@/features/offline/impulses";
 import { formatSpace } from "@/lib/parser/space";
 import { PLACE_MAX } from "@/server/item-rules";
 import { deleteImpulse, type Impulse, updateImpulse } from "./api";
@@ -51,6 +53,7 @@ function ImpulseEditForm({ impulse: loaded, ...data }: LoadedEvent & { impulse: 
   // 開いたときのまま持つ。理由はイベントの編集(event-form.tsx)と同じ。
   const [{ event, exhibits, purchases, impulse }] = useState({ ...data, impulse: loaded });
   const [exhibitId, setExhibitId] = useState(impulse.exhibitId ?? "");
+  const photo = useImageField(event.id, "impulse", impulse.imageId);
   const [error, setError] = useState("");
   const { sending, setSending, leave } = useSending();
   const listHref = `/events/${event.id}/impulse`;
@@ -66,6 +69,14 @@ function ImpulseEditForm({ impulse: loaded, ...data }: LoadedEvent & { impulse: 
     }
     setError("");
     setSending(true);
+    // 画像を先に送る理由は、サークルの編集(circle-form.tsx)と同じ。
+    if (photo.changed) await forgetPhoto(impulse.id).catch(() => {});
+    const photoError = await photo.apply(impulse.id);
+    if (photoError) {
+      setSending(false);
+      setError(photoError);
+      return;
+    }
     const result = await updateImpulse(event.id, impulse.id, {
       ...input,
       version: impulse.version,
@@ -158,11 +169,12 @@ function ImpulseEditForm({ impulse: loaded, ...data }: LoadedEvent & { impulse: 
           ))}
         </SelectField>
       )}
+      <ImageField label="写真" field={photo} eventId={event.id} />
       <FieldError>{error}</FieldError>
       <SubmitButton disabled={sending}>保存する</SubmitButton>
       <DeleteButton
         title={`突発購入「${impulse.place}」を削除しますか?`}
-        description="払った金額の記録も消えます。元に戻せません。"
+        description="払った金額の記録と写真も消えます。元に戻せません。"
         disabled={sending}
         onDelete={remove}
       >

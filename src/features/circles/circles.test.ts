@@ -3,6 +3,7 @@ import { arrange, hallsOf } from "./arrange";
 import { parseVisitOrder, parseXHandle } from "./parse-input";
 
 const exhibit = (name: string, dayId: string, hall: string | null, visitOrder: number | null) => ({
+  id: name,
   dayId,
   spaceRaw: hall ? `${hall}ア-01a` : "",
   space: hall ? { hall, block: "ア", number: 1, side: "a" } : null,
@@ -21,8 +22,9 @@ const exhibits = [
   exhibit("C", "1日目", null, 1),
   exhibit("D", "2日目", "東", 1),
 ];
+const ranks = new Map([["C", 0], ["D", 0], ["B", 1]]);
 const names = (changes: object) =>
-  arrange(exhibits, { dayIds: ["1日目", "2日目"], hall: "", search: "", sort: "space", ...changes }).map(
+  arrange(exhibits, { dayIds: ["1日目", "2日目"], hall: "", search: "", sort: "space", ranks, ...changes }).map(
     ({ circle }) => circle.name,
   );
 
@@ -35,6 +37,11 @@ describe("一覧の絞り込みと並べ替え", () => {
 
   test("巡回順は日ごとに並べ、決めていないものを後ろに置く", () => {
     expect(names({ sort: "visit" })).toEqual(["C", "B", "A", "D"]);
+  });
+
+  test("優先度順は日ごとに並べ、買うものが無いサークルを後ろに置く", () => {
+    expect(names({ sort: "priority" })).toEqual(["C", "B", "A", "D"]);
+    expect(names({ sort: "priority", ranks: new Map([["B", 0]]) })).toEqual(["B", "A", "C", "D"]);
   });
 
   test.each([

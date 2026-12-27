@@ -5,7 +5,7 @@ import { compareSpaces, parseSpace } from "@/lib/parser/space";
 import type { UserEnv } from "./auth";
 import { AUTHORS_MAX, CIRCLE_NAME_MAX, SPACE_MAX, VISIT_ORDER_MAX, X_HANDLE } from "./circle-rules";
 import type { Database } from "./db";
-import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits } from "./db/schema";
+import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits, items } from "./db/schema";
 import { DAYS_MAX, MEMO_MAX } from "./event-rules";
 import { INVALID, validJson } from "./valid-json";
 
@@ -53,6 +53,8 @@ const NOT_FOUND = { error: "サークルが見つかりません" };
 class BadReference extends Error {}
 /** 画面を開いた後に、サークルが変わっていた。 */
 class Conflict extends Error {}
+/** 頒布物を登録してある配置を外そうとした。 */
+class ExhibitInUse extends Error {}
 
 /** スペース番号と、それを分けた列。 */
 const spaceColumns = (spaceRaw: string, pattern: string | null) => ({
@@ -295,7 +297,15 @@ export function circleRoutes(getDb: () => Database) {
             if (saved.length === 0) throw new Conflict();
             await saveAuthors(tx, id, authors);
             const keep = rows.flatMap((row) => row.id ?? []);
-            await tx.delete(exhibits).where(and(inCircle, notInArray(exhibits.id, keep)));
+            // 先にロックし、確かめてから消すまでの間に頒布物が足されるのを防ぐ。
+            const removed = await tx
+              .select({ id: exhibits.id })
+              .from(exhibits)
+              .where(and(inCircle, notInArray(exhibits.id, keep)))
+              .for("update");
+            const removedIds = removed.map((row) => row.id);
+            if ((await tx.$count(items, inArray(items.exhibitId, removedIds))) > 0) throw new ExhibitInUse();
+            await tx.delete(exhibits).where(inArray(exhibits.id, removedIds));
             for (const { id: exhibitId, dayId, spaceRaw, visitOrder, memo } of rows) {
               const columns = { dayId, visitOrder, memo, ...spaceColumns(spaceRaw, pattern) };
               if (!exhibitId) {
@@ -312,6 +322,9 @@ export function circleRoutes(getDb: () => Database) {
           });
         } catch (error) {
           if (error instanceof BadReference) return c.json(INVALID, 400);
+          if (error instanceof ExhibitInUse) {
+            return c.json({ error: "外した配置に、頒布物が登録されています" }, 422);
+          }
           if (!(error instanceof Conflict)) throw error;
           return c.json({ error: "サークルがほかの端末で変わっています。開き直してください" }, 409);
         }

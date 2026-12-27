@@ -123,7 +123,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
   };
 
   const remove = async (target: CircleDetail) => {
-    if (!confirm(`「${target.name}」を、すべての開催日から削除します。元に戻せません。`)) return;
+    if (!confirm(`「${target.name}」を、すべての開催日から削除します。登録した頒布物と購入の記録も消えます。元に戻せません。`)) return;
     setError("");
     setSending(true);
     const failure = await deleteCircle(event.id, target.id);

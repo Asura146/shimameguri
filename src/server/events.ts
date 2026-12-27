@@ -7,6 +7,7 @@ import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
 import type { Database } from "./db";
 import { eventDays, eventMembers, events, eventTemplates, exhibits } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
+import { purchaseRoutes } from "./purchases";
 import { INVALID, validJson } from "./valid-json";
 
 const budget = z.int().min(0).max(BUDGET_MAX).nullable();
@@ -229,7 +230,8 @@ export function eventRoutes(getDb: () => Database) {
       await deleteEventWithCircles(getDb(), c.req.param("eventId"));
       return c.body(null, 204);
     })
-    .route("/", circleRoutes(getDb));
+    .route("/", circleRoutes(getDb))
+    .route("/", purchaseRoutes(getDb));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

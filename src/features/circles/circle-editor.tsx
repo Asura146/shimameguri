@@ -13,11 +13,6 @@ export function EventBackLink() {
   return <BackLink href={`/events/${eventId}`}>イベント</BackLink>;
 }
 
-export function ListBackLink() {
-  const { eventId } = useParams<{ eventId: string }>();
-  return <BackLink href={`/events/${eventId}/circles`}>サークル一覧</BackLink>;
-}
-
 export function CircleBackLink() {
   const { eventId, circleId } = useParams<{ eventId: string; circleId: string }>();
   return <BackLink href={`/events/${eventId}/circles/${circleId}`}>サークル</BackLink>;
@@ -44,7 +39,7 @@ export function EditCircle() {
 function EditCircleForm({ eventId, circleId }: { eventId: string; circleId: string }) {
   const { state, retry } = useLoad(loadCircle, circleKey(eventId, circleId));
   if (state.status !== "ready") {
-    return <LoadStatus status={state.status} retry={retry} target="サークル" listHref={`/events/${eventId}/circles`} />;
+    return <LoadStatus status={state.status} retry={retry} target="サークル" listHref={`/events/${eventId}`} />;
   }
   return <CircleForm event={state.data.event} circle={state.data.circle} />;
 }

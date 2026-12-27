@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { type EventDetail, loadEvent } from "./api";
+import { useState } from "react";
+import { loadCircles } from "@/features/circles/api";
+import { CircleList, type Filter, NO_FILTER } from "@/features/circles/circle-list";
+import type { EventDetail } from "./api";
 import { DaySwitch } from "./day-switch";
 import { formatDates, formatYen } from "./format";
 import { LoadStatus, StaleNotice } from "./load-status";
@@ -11,20 +14,14 @@ import { useLoad } from "./use-load";
 
 export function EventHome() {
   const { eventId } = useParams<{ eventId: string }>();
-  const { state, retry } = useLoad(loadEvent, eventId);
+  const { state, retry } = useLoad(loadCircles, eventId);
+  // 保存のあとの読み直しで一覧は作り直されるので、絞り込みはここに持つ。
+  const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
+  const { event, exhibits } = state.data;
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
-      <Detail event={state.data} />
-    </>
-  );
-}
-
-function Detail({ event }: { event: EventDetail }) {
-  const day = useSelectedDay(event);
-  return (
-    <>
       <div className="flex items-start justify-between gap-4">
         <h1 className="min-w-0 text-2xl font-bold break-words">{event.name}</h1>
         <Link href={`/events/${event.id}/edit`} className="-my-1.5 flex min-h-11 shrink-0 items-center font-bold text-accent">
@@ -32,30 +29,42 @@ function Detail({ event }: { event: EventDetail }) {
         </Link>
       </div>
       <DaySwitch event={event} />
-      <Link href={`/events/${event.id}/circles`} className="flex min-h-14 items-center justify-between rounded-xl bg-white px-4 text-lg font-bold shadow-sm">
-        サークル
-        <span aria-hidden>›</span>
-      </Link>
-      <dl className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
+      <EventInfo event={event} />
+      <h2 className="text-xl font-bold">サークル</h2>
+      <CircleList
+        event={event}
+        exhibits={exhibits}
+        filter={filter}
+        changeFilter={(change) => setFilter({ ...filter, ...change })}
+      />
+    </>
+  );
+}
+
+/** 予算や会場。サークルの一覧がすぐ見えるよう、ふだんは閉じておく。 */
+function EventInfo({ event }: { event: EventDetail }) {
+  const day = useSelectedDay(event);
+  return (
+    <details className="rounded-xl bg-white px-4 shadow-sm">
+      <summary className="min-h-11 cursor-pointer py-2.5 font-bold">予算・会場など</summary>
+      <dl className="flex flex-col gap-4 pt-1 pb-4">
         {/* 1日だけのイベントでは切り替えが無いので、両方の予算を出す。 */}
-        {(!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} large />}
-        {day && <Item title={`${day.label}の予算`} value={formatYen(day.budget)} large />}
-      </dl>
-      <dl className="flex flex-col gap-4">
+        {(!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} />}
+        {day && <Item title={`${day.label}の予算`} value={formatYen(day.budget)} />}
         <Item title="開催日" value={formatDates(event.days.map(({ date }) => date))} />
         {event.venue && <Item title="会場" value={event.venue} />}
         <Item title="テンプレート" value={event.template.name} />
         {event.memo && <Item title="メモ" value={event.memo} />}
       </dl>
-    </>
+    </details>
   );
 }
 
-function Item({ title, value, large = false }: { title: string; value: string; large?: boolean }) {
+function Item({ title, value }: { title: string; value: string }) {
   return (
     <div>
       <dt className="text-sm">{title}</dt>
-      <dd className={`break-words whitespace-pre-wrap ${large ? "text-2xl font-bold" : "font-bold"}`}>{value}</dd>
+      <dd className="font-bold break-words whitespace-pre-wrap">{value}</dd>
     </div>
   );
 }

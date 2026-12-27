@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
 import { useSending } from "@/components/use-sending";
+import { loadCircles } from "@/features/circles/api";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "@/server/event-rules";
 import {
   createEvent,
@@ -87,14 +88,14 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
     if ("error" in result) {
       setSending(false);
       if (!event && result.status === 409) {
-        discardLoaded(loadEvents, loadEvent);
+        discardLoaded(loadEvents, loadEvent, loadCircles);
         setAlreadyCreated(true);
       } else {
         setError(result.error);
       }
       return;
     }
-    discardLoaded(loadEvents, loadEvent);
+    discardLoaded(loadEvents, loadEvent, loadCircles);
     leave(`/events/${result.id}`);
   };
 
@@ -108,7 +109,7 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
       setError(failure);
       return;
     }
-    discardLoaded(loadEvents, loadEvent);
+    discardLoaded(loadEvents, loadEvent, loadCircles);
     selectDay(target.id, null);
     leave("/");
   };

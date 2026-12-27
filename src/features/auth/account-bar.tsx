@@ -4,7 +4,7 @@ import { useState } from "react";
 import { authClient } from "./client";
 import { saveCurrentUser, useCurrentUser } from "./current-user";
 
-/** 画面の上に出す、ログインしている人の名前とログアウト。 */
+/** イベント一覧の上に出す、ログインしている人の名前とログアウト。 */
 export function AccountBar() {
   const user = useCurrentUser();
   const [error, setError] = useState("");

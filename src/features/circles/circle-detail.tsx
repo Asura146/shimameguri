@@ -13,7 +13,7 @@ export function CirclePage() {
   const { eventId, circleId } = useParams<{ eventId: string; circleId: string }>();
   const { state, retry } = useLoad(loadCircle, circleKey(eventId, circleId));
   if (state.status !== "ready") {
-    return <LoadStatus status={state.status} retry={retry} target="サークル" listHref={`/events/${eventId}/circles`} />;
+    return <LoadStatus status={state.status} retry={retry} target="サークル" listHref={`/events/${eventId}`} />;
   }
   return (
     <>

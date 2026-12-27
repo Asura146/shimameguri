@@ -1,35 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useState } from "react";
 import { inputClass, Labeled } from "@/components/form-parts";
 import type { EventDetail } from "@/features/events/api";
-import { DaySwitch } from "@/features/events/day-switch";
-import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
-import { useLoad } from "@/features/events/use-load";
-import { type ListedExhibit, loadCircles } from "./api";
+import type { ListedExhibit } from "./api";
 import { arrange, hallsOf, type SortKey } from "./arrange";
 import { SpaceText } from "./space-text";
 
-type Filter = { search: string; sort: SortKey; hall: string };
+export type Filter = { search: string; sort: SortKey; hall: string };
+export const NO_FILTER: Filter = { search: "", sort: "space", hall: "" };
 
-export function CircleList() {
-  const { eventId } = useParams<{ eventId: string }>();
-  const { state, retry } = useLoad(loadCircles, eventId);
-  // 保存のあとの読み直しで Content は作り直されるので、選んだ条件はここに持つ。
-  const [filter, setFilter] = useState<Filter>({ search: "", sort: "space", hall: "" });
-  if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
-  return (
-    <>
-      {state.stale && <StaleNotice retry={retry} />}
-      <Content {...state.data} filter={filter} changeFilter={(change) => setFilter({ ...filter, ...change })} />
-    </>
-  );
-}
-
-function Content({
+/** イベントの画面に置く、選んだ開催日のサークル。 */
+export function CircleList({
   event,
   exhibits,
   filter,
@@ -53,7 +36,6 @@ function Content({
 
   return (
     <>
-      <DaySwitch event={event} />
       <Link
         href={`/events/${event.id}/circles/new`}
         className="flex min-h-12 items-center justify-center rounded-xl bg-accent font-bold text-white"
@@ -96,7 +78,7 @@ function Content({
             if (rows.length === 0) return null;
             return (
               <section key={id} className="flex flex-col gap-3">
-                {days.length > 1 && <h2 className="font-bold">{label}</h2>}
+                {days.length > 1 && <h3 className="font-bold">{label}</h3>}
                 <ul className="flex flex-col gap-3">
                   {rows.map((exhibit) => (
                     <li key={exhibit.id}>

@@ -13,6 +13,9 @@ import { LoadStatus, StaleNotice } from "./load-status";
 import { useSelectedDay } from "./selected-day";
 import { useLoad } from "./use-load";
 
+const listLinkClass =
+  "flex min-h-12 items-center justify-center rounded-xl border border-foreground/40 bg-white font-bold";
+
 export function EventHome() {
   const { eventId } = useParams<{ eventId: string }>();
   const { state, retry } = useLoad(loadCircles, eventId);
@@ -31,12 +34,14 @@ export function EventHome() {
       </div>
       <DaySwitch event={event} />
       <Totals event={event} exhibits={exhibits} purchases={purchases} />
-      <Link
-        href={`/events/${event.id}/purchases`}
-        className="flex min-h-12 items-center justify-center rounded-xl border border-foreground/40 bg-white font-bold"
-      >
-        購入リストを見る
-      </Link>
+      <div className="grid grid-cols-2 gap-3">
+        <Link href={`/events/${event.id}/today`} className={listLinkClass}>
+          当日リスト
+        </Link>
+        <Link href={`/events/${event.id}/purchases`} className={listLinkClass}>
+          購入リスト
+        </Link>
+      </div>
       <EventInfo event={event} />
       <h2 className="text-xl font-bold">サークル</h2>
       <CircleList

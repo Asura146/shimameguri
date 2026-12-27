@@ -1,4 +1,3 @@
-import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -7,6 +6,7 @@ import type { UserEnv } from "./auth";
 import type { Database } from "./db";
 import { eventDays, eventMembers, events, eventTemplates } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
+import { INVALID, validJson } from "./valid-json";
 
 const budget = z.int().min(0).max(BUDGET_MAX).nullable();
 
@@ -38,11 +38,6 @@ const eventValues = z.object({
 const createInput = eventValues.extend({ id: z.uuid() });
 /** version は、画面を開いたときのもの。 */
 const updateInput = eventValues.extend({ version: z.int() });
-
-const validJson = <T extends z.ZodType>(schema: T) =>
-  zValidator("json", schema, (result, c) => {
-    if (!result.success) return c.json({ error: "入力した内容を確かめてください" }, 400);
-  });
 
 /** 日付の順に並べ、「1日目」などの呼び方を付ける。 */
 const withLabels = <T extends { date: string }>(days: T[]) =>
@@ -120,7 +115,7 @@ export function eventRoutes(getDb: () => Database) {
       const input = c.req.valid("json");
       const { days, ...values } = input;
       if (days.some((day) => day.id) || !(await templateExists(db, values.templateId))) {
-        return c.json({ error: "入力した内容を確かめてください" }, 400);
+        return c.json(INVALID, 400);
       }
       const userId = c.get("user").id;
       const result = await db.transaction(async (tx) => {
@@ -141,7 +136,7 @@ export function eventRoutes(getDb: () => Database) {
         await tx.insert(eventDays).values(days.map(({ date, budget }) => ({ eventId: event.id, date, budget })));
         return { id: event.id, created: true };
       });
-      if (!result) return c.json({ error: "入力した内容を確かめてください" }, 400);
+      if (!result) return c.json(INVALID, 400);
       if (!result.created && !(await isSaved(db, input))) {
         return c.json({ error: "このイベントは、別の内容で作成済みです" }, 409);
       }
@@ -173,7 +168,7 @@ export function eventRoutes(getDb: () => Database) {
       const eventId = c.req.param("eventId");
       const { days, version, ...values } = c.req.valid("json");
       if (!(await templateExists(db, values.templateId))) {
-        return c.json({ error: "入力した内容を確かめてください" }, 400);
+        return c.json(INVALID, 400);
       }
       try {
         await db.transaction(async (tx) => {

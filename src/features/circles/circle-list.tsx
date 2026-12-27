@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import type { EventDetail } from "@/features/events/api";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { EventImage } from "@/features/images/event-image";
 import type { Purchase } from "@/features/purchases/api";
 import { priorityRanks } from "@/features/purchases/summary";
 import type { ListedExhibit } from "./api";
@@ -111,7 +112,13 @@ function CircleCard({ eventId, exhibit }: { eventId: string; exhibit: ListedExhi
           </span>
           {visitOrder !== null && <span className="shrink-0 text-sm">巡回 {visitOrder}</span>}
         </span>
-        <span className="font-bold break-words">{circle.name}</span>
+        <span className="flex items-center gap-2">
+          {circle.iconImageId && (
+            // 名前がすぐ横にあるので、読み上げでは飛ばす。
+            <EventImage eventId={eventId} imageId={circle.iconImageId} size="thumb" alt="" className="size-10 rounded-full" />
+          )}
+          <span className="min-w-0 font-bold break-words">{circle.name}</span>
+        </span>
         {circle.authors.length > 0 && (
           <span className="text-sm break-words">
             {circle.authors.map(({ name, xHandle }) => name || `@${xHandle}`).join("、")}

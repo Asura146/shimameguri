@@ -1,9 +1,39 @@
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import { type Auth, getAuth } from "./auth";
 
-export const app = new Hono().basePath("/api").get("/health", (c) => {
-  // 途中のキャッシュが古い版の番号を返さないようにする。
-  c.header("Cache-Control", "no-store");
-  // コミット番号は本番用イメージを作るときに埋め込む。手元では無いので null になる。
-  return c.json({ status: "ok", commit: process.env.COMMIT_SHA || null });
-});
+type User = Auth["$Infer"]["Session"]["user"];
+type Env = { Variables: { user: User } };
+
+export function createApp(auth: () => Auth) {
+  const requireUser = createMiddleware<Env>(async (c, next) => {
+    const session = await auth().api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "ログインしてください" }, 401);
+    c.set("user", session.user);
+    await next();
+  });
+
+  return (
+    new Hono<Env>()
+      .basePath("/api")
+      // 途中のキャッシュに残って、ほかの人に見えたり古い内容が返ったりしないようにする。
+      .use(async (c, next) => {
+        await next();
+        c.header("Cache-Control", "private, no-store");
+      })
+      .get("/health", (c) =>
+        // コミット番号は本番用イメージを作るときに埋め込む。手元では無いので null になる。
+        c.json({ status: "ok", commit: process.env.COMMIT_SHA || null }),
+      )
+      .on(["GET", "POST"], "/auth/*", (c) => auth().handler(c.req.raw))
+      // ここから下は、ログインしていないと使えない。新しい API は必ずこの下に足す。
+      .use(requireUser)
+      .get("/me", (c) => {
+        const { id, name, email } = c.get("user");
+        return c.json({ id, name, email });
+      })
+  );
+}
+
+export const app = createApp(getAuth);
 export type AppType = typeof app;

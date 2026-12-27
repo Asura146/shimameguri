@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { readSavedEvents } from "@/features/offline/saved-events";
 import { type EventSummary, loadEvents } from "./api";
 import { formatDates } from "./format";
 import { groupEvents } from "./group-events";
@@ -9,7 +10,7 @@ import { LoadStatus, StaleNotice } from "./load-status";
 import { useLoad } from "./use-load";
 
 export function EventList() {
-  const { state, retry } = useLoad(loadEvents, undefined);
+  const { state, retry } = useLoad(loadEvents, undefined, readSavedEvents);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
 
   const { upcoming, past } = groupEvents(state.data.events, state.data.today);

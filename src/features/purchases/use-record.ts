@@ -1,31 +1,35 @@
 import { useState } from "react";
-import { type Purchase, type PurchaseRecord, recordPurchase } from "./api";
+import { useCurrentUser } from "@/features/auth/current-user";
+import { addRecord } from "@/features/offline/records";
+import { syncRecords } from "@/features/offline/sync";
+import type { Purchase, PurchaseRecord } from "./api";
+
+/** 続けて押したときに、入れ替わったボタンまで押してしまわないよう、記録のあとに待つ時間。 */
+const GUARD = 400;
 
 /**
- * 購入状況と支払額の記録。onRecorded は記録できたあとに呼ぶ。読み直して、集計にも反映させる。
+ * 購入状況と支払額の記録。端末に記録してすぐ画面に出し、サーバへは裏で送る。
+ * 記録した内容は useCircles などが重ねるので、purchase にそのまま反映される。
  */
-export function useRecord(eventId: string, purchase: Purchase, onRecorded: () => void) {
-  const { updatedAt } = purchase;
-  // 読み直しが終わるまでは、記録した内容を出しておく。updatedAt が変われば、読み直したものに替わる。
-  const [recorded, setRecorded] = useState<(PurchaseRecord & { before: string }) | null>(null);
-  const { status, paidAmount } = recorded?.before === updatedAt ? recorded : purchase;
-  const [sending, setSending] = useState(false);
+export function useRecord(eventId: string, purchase: Purchase) {
+  const userId = useCurrentUser()?.id;
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
 
   const record = async (change: PurchaseRecord) => {
-    const previous = recorded;
+    if (!userId) return;
     setError("");
-    setSending(true);
-    setRecorded({ ...change, before: updatedAt });
-    const result = await recordPurchase(eventId, purchase.id, change);
-    setSending(false);
-    if ("error" in result) {
-      setRecorded(previous);
-      setError(result.error);
-      return;
+    setRecording(true);
+    const guard = new Promise((resolve) => setTimeout(resolve, GUARD));
+    try {
+      await addRecord({ userId, eventId }, purchase, change);
+      void syncRecords();
+    } catch {
+      setError("この端末に記録できませんでした。空き容量を確かめてください");
     }
-    onRecorded();
+    await guard;
+    setRecording(false);
   };
 
-  return { status, paidAmount, sending, error, setError, record };
+  return { recording, error, setError, record };
 }

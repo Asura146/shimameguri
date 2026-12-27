@@ -1,40 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { loadCircle, loadCircles } from "@/features/circles/api";
+import type { LoadedEvent } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
 import { DaySwitch } from "@/features/events/day-switch";
+import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
-import { discardLoaded, useLoad } from "@/features/events/use-load";
+import { SyncStatus } from "@/features/offline/sync-status";
+import { useCircles } from "@/features/offline/use-records";
 import { groupToBuy } from "./to-buy";
 import { TodayRow } from "./today-row";
 
-type Loaded = NonNullable<Awaited<ReturnType<typeof loadCircles>>>;
-
 export function TodayListPage() {
-  const { eventId } = useParams<{ eventId: string }>();
-  const { state, retry } = useLoad(loadCircles, eventId);
+  const { eventId } = useEventParams();
+  const { state, retry } = useCircles(eventId);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
       <DaySwitch event={state.data.event} />
-      <List
-        {...state.data}
-        onRecorded={() => {
-          discardLoaded(loadCircle);
-          retry();
-        }}
-      />
+      <List {...state.data} />
     </>
   );
 }
 
-function List({ event, exhibits, purchases, onRecorded }: Loaded & { onRecorded: () => void }) {
+function List({ event, exhibits, purchases }: LoadedEvent) {
   const day = useSelectedDay(event);
   const { kept, keep } = useKept();
   const days = day ? [day] : event.days;
@@ -44,9 +37,11 @@ function List({ event, exhibits, purchases, onRecorded }: Loaded & { onRecorded:
 
   return (
     <>
-      <p role="status" className="font-bold">
-        {left > 0 ? `未購入 ${left}件` : "未購入の頒布物はありません"}
-      </p>
+      <SyncStatus>
+        <p role="status" className="font-bold">
+          {left > 0 ? `未購入 ${left}件` : "未購入の頒布物はありません"}
+        </p>
+      </SyncStatus>
       {days.map(({ id, label }) => {
         const inDay = groups.filter(({ exhibit }) => exhibit.dayId === id);
         if (inDay.length === 0) return null;
@@ -70,12 +65,7 @@ function List({ event, exhibits, purchases, onRecorded }: Loaded & { onRecorded:
                     <ul>
                       {rows.map((purchase) => (
                         <li key={purchase.id} className="border-t py-3">
-                          <TodayRow
-                            eventId={event.id}
-                            purchase={purchase}
-                            onRecord={() => keep(purchase.id)}
-                            onRecorded={onRecorded}
-                          />
+                          <TodayRow eventId={event.id} purchase={purchase} onRecord={() => keep(purchase.id)} />
                         </li>
                       ))}
                     </ul>

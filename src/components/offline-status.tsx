@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useWaitingCount } from "@/features/offline/sync-status";
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener("online", onChange);
@@ -11,13 +12,14 @@ const subscribe = (onChange: () => void) => {
   };
 };
 
-/** 通信の状態と、圏外で開ける準備ができたかを出す。 */
+/** 通信の状態と、圏外で開ける準備ができたか、同期待ちの記録の数を出す。 */
 export function OfflineStatus() {
   const online = useSyncExternalStore(
     subscribe,
     () => navigator.onLine,
     () => true,
   );
+  const waiting = useWaitingCount();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -37,6 +39,8 @@ export function OfflineStatus() {
       <dd className="font-bold">{online ? "あり" : "なし"}</dd>
       <dt>圏外で開く準備</dt>
       <dd className="font-bold">{ready ? "完了" : "まだ"}</dd>
+      <dt>同期待ちの記録</dt>
+      <dd className="font-bold">{waiting}件</dd>
     </dl>
   );
 }

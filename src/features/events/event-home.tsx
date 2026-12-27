@@ -2,25 +2,25 @@
 
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { loadCircles } from "@/features/circles/api";
 import { CircleList, type Filter, NO_FILTER } from "@/features/circles/circle-list";
+import { DownloadCard } from "@/features/offline/download-card";
+import { useCircles } from "@/features/offline/use-records";
 import { Totals } from "@/features/purchases/totals";
 import { cn } from "@/lib/utils";
 import type { EventDetail } from "./api";
 import { DaySwitch } from "./day-switch";
+import { useEventParams } from "./event-params";
 import { formatDates, formatYen } from "./format";
 import { LoadStatus, StaleNotice } from "./load-status";
 import { useSelectedDay } from "./selected-day";
-import { useLoad } from "./use-load";
 
 export function EventHome() {
-  const { eventId } = useParams<{ eventId: string }>();
-  const { state, retry } = useLoad(loadCircles, eventId);
+  const { eventId } = useEventParams();
+  const { state, retry } = useCircles(eventId);
   // 保存のあとの読み直しで一覧は作り直されるので、絞り込みはここに持つ。
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
@@ -44,6 +44,7 @@ export function EventHome() {
           購入リスト
         </Link>
       </div>
+      <DownloadCard eventId={event.id} />
       <EventInfo event={event} />
       <h2 className="text-xl font-bold">サークル</h2>
       <CircleList

@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
+import { countWaiting } from "@/features/offline/records";
+import { forgetUser } from "@/features/offline/saved-events";
+import { syncRecords } from "@/features/offline/sync";
 import { authClient } from "./client";
 import { saveCurrentUser, useCurrentUser } from "./current-user";
 
@@ -15,11 +18,21 @@ export function AccountBar() {
   const logout = async () => {
     setError("");
     setSending(true);
+    // 端末の記録はログアウトで消すので、先に同期する。
+    await syncRecords();
+    const waiting = user ? await countWaiting(user.id) : 0;
+    if (waiting > 0) {
+      setSending(false);
+      setError(`同期していない記録が${waiting}件あります。電波のあるところで試してください`);
+      return;
+    }
     const result = await authClient.signOut().catch(() => null);
     setSending(false);
     // サーバ側のログインが残ったまま、ログアウトしたように見せない。
-    if (result?.data) saveCurrentUser(null);
-    else setError("ログアウトできませんでした。電波のあるところで試してください");
+    if (result?.data) {
+      if (user) await forgetUser(user.id).catch(() => {});
+      saveCurrentUser(null);
+    } else setError("ログアウトできませんでした。電波のあるところで試してください");
   };
 
   return (

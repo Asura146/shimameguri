@@ -2,12 +2,21 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 import type { AppType } from "@/server/app";
 import { today } from "./format";
 
-const { api } = hc<AppType>("/");
+/** 会場では「つながっているのに返ってこない」ことが多いので、待つ時間に上限を付ける。 */
+const TIMEOUT = 15_000;
+
+const { api } = hc<AppType>("/", {
+  fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+    fetch(input, { ...init, signal: AbortSignal.timeout(TIMEOUT) }),
+});
 
 export type EventDetail = InferResponseType<(typeof api.events)[":eventId"]["$get"], 200>;
 export type EventDay = EventDetail["days"][number];
 export type EventSummary = InferResponseType<typeof api.events.$get, 200>[number];
-export type EventInput = InferRequestType<typeof api.events.$post>["json"];
+type CreateInput = InferRequestType<typeof api.events.$post>["json"];
+type UpdateInput = InferRequestType<(typeof api.events)[":eventId"]["$put"]>["json"];
+/** 作成と編集で同じ、画面で入力する部分。 */
+export type EventValues = Omit<CreateInput, "id">;
 export type EventTemplate = InferResponseType<(typeof api)["event-templates"]["$get"], 200>[number];
 
 /** 読み込みの関数は、見つからなければ null を返し、それ以外の失敗では例外を投げる。 */
@@ -40,18 +49,25 @@ const SAVE_ERRORS: Record<number, string> = {
   400: "入力した内容を確かめてください",
   401: "ログインが切れています。ログインし直してください",
   404: "イベントが見つかりません。ほかの端末で消された可能性があります",
-  409: "開催日がほかの端末で変わっています。画面を開き直してください",
+  409: "イベントが、ほかの端末か前の保存で変わっています。画面を開き直してください",
 };
 const OFFLINE = "通信できません。電波のあるところで試してください";
 const errorFor = (status: number, action: string) =>
   SAVE_ERRORS[status] ?? `${action}できませんでした。時間をおいて試してください`;
 
-/** eventId が無ければ新しく作る。 */
-export async function saveEvent(json: EventInput, eventId?: string): Promise<{ id: string } | { error: string }> {
+type SaveResult = { id: string } | { error: string };
+
+/** 応答が届かずにやり直すときは、同じ id で呼ぶ。 */
+export const createEvent = (json: CreateInput) => save(() => api.events.$post({ json }));
+
+export const updateEvent = (eventId: string, json: UpdateInput) =>
+  save(() => api.events[":eventId"].$put({ param: { eventId }, json }));
+
+async function save(
+  request: () => Promise<Awaited<ReturnType<typeof api.events.$post | (typeof api.events)[":eventId"]["$put"]>>>,
+): Promise<SaveResult> {
   try {
-    const res = eventId
-      ? await api.events[":eventId"].$put({ param: { eventId }, json })
-      : await api.events.$post({ json });
+    const res = await request();
     return res.ok ? await res.json() : { error: errorFor(res.status, "保存") };
   } catch {
     return { error: OFFLINE };

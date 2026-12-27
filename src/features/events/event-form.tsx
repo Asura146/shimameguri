@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "@/server/event-rules";
-import { deleteEvent, type EventDetail, type EventInput, type EventTemplate, saveEvent } from "./api";
+import { createEvent, deleteEvent, type EventDetail, type EventTemplate, type EventValues, updateEvent } from "./api";
 import { formatYen, nextDate, parseYen } from "./format";
 import { selectDay } from "./selected-day";
 
@@ -23,8 +23,27 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
         { key: 0, date: "", budget: "" },
       ],
   );
+  // 入力と同じく、開いたときのまま持つ。読み直した event の version を使うと、古い内容で上書きできてしまう。
+  const [version] = useState(event?.version);
+  // やり直しても同じイベントになるよう、フォームごとに1回だけ決める。
+  const [newId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+
+  // 応答を待つ間にほかの画面へ移っていたら、そこから勝手に移動させない。
+  const visible = useRef(false);
+  useEffect(() => {
+    visible.current = true;
+    return () => {
+      visible.current = false;
+    };
+  }, []);
+
+  /** 移動するときは送信中のままにして、画面が切り替わる前にもう一度押されるのを防ぐ。 */
+  const leave = (href: string) => {
+    if (visible.current) router.replace(href);
+    else setSending(false);
+  };
 
   const changeDay = (key: number, change: Partial<DayRow>) =>
     setDays(days.map((day) => (day.key === key ? { ...day, ...change } : day)));
@@ -34,13 +53,13 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
     setDays([...days, { key, date: last && nextDate(last), budget: "" }]);
   };
 
-  const readInput = (form: FormData): EventInput | string => {
+  const readInput = (form: FormData): EventValues | string => {
     const name = String(form.get("name")).trim();
     if (!name) return "名前を入力してください";
     if (new Set(days.map((day) => day.date)).size < days.length) return "同じ開催日が2つあります";
     const budget = parseYen(String(form.get("budget")));
     if (budget === undefined) return BUDGET_ERROR;
-    const dayInputs: EventInput["days"] = [];
+    const dayInputs: EventValues["days"] = [];
     for (const day of days) {
       const dayBudget = parseYen(day.budget);
       if (dayBudget === undefined) return BUDGET_ERROR;
@@ -65,10 +84,16 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
     }
     setError("");
     setSending(true);
-    const result = await saveEvent(input, event?.id);
-    setSending(false);
-    if ("error" in result) setError(result.error);
-    else router.replace(`/events/${result.id}`);
+    const result =
+      event && version !== undefined
+        ? await updateEvent(event.id, { ...input, version })
+        : await createEvent({ ...input, id: newId });
+    if ("error" in result) {
+      setSending(false);
+      setError(result.error);
+      return;
+    }
+    leave(`/events/${result.id}`);
   };
 
   const remove = async (target: EventDetail) => {
@@ -76,13 +101,13 @@ export function EventForm({ templates, event }: { templates: EventTemplate[]; ev
     setError("");
     setSending(true);
     const failure = await deleteEvent(target.id);
-    setSending(false);
     if (failure) {
+      setSending(false);
       setError(failure);
       return;
     }
     selectDay(target.id, null);
-    router.replace("/");
+    leave("/");
   };
 
   return (

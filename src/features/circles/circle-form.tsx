@@ -35,7 +35,7 @@ const emptyRow = (key: number, dayId: string): Row => ({ key, dayId, spaceRaw: "
 export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event: EventDetail; circle?: CircleDetail }) {
   // 開いたときのまま持つ。理由はイベントの編集(event-form.tsx)と同じ。
   const [{ event, circle }] = useState({ event: loadedEvent, circle: loadedCircle });
-  const listHref = `/events/${event.id}/circles`;
+  const eventHref = `/events/${event.id}`;
   const selectedDay = useSelectedDay(event);
   const savedMode = useSpaceMode();
   const pickable = canPick(event.template);
@@ -118,8 +118,8 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       return;
     }
     discardLoaded(loadCircles, loadCircle);
-    // 続けて登録しやすいよう、登録したあとは一覧に戻る。
-    leave(circle ? `${listHref}/${circle.id}` : listHref);
+    // 続けて登録しやすいよう、登録したあとは一覧のあるイベントの画面に戻る。
+    leave(circle ? `${eventHref}/circles/${circle.id}` : eventHref);
   };
 
   const remove = async (target: CircleDetail) => {
@@ -133,7 +133,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       return;
     }
     discardLoaded(loadCircles, loadCircle);
-    leave(listHref);
+    leave(eventHref);
   };
 
   return (
@@ -249,7 +249,7 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
       {alreadyCreated && (
         <div role="alert" className="flex flex-col gap-2 rounded-xl border border-red-700 bg-white p-4">
           <p>前の送信で、サークルは登録済みです。いまの入力は保存していません。直すときは、登録済みのサークルを編集してください。</p>
-          <Link href={`${listHref}/${newId}`} replace className="flex min-h-11 items-center self-start font-bold text-accent">
+          <Link href={`${eventHref}/circles/${newId}`} replace className="flex min-h-11 items-center self-start font-bold text-accent">
             登録済みのサークルを開く
           </Link>
         </div>

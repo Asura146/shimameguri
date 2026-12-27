@@ -6,6 +6,7 @@ node_modules
 coverage
 deploy
 .DS_Store
+.data
 *.tsbuildinfo
 public/sw.js
 # standalone は .env をイメージに写してしまうので、必ず除く

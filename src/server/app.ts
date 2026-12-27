@@ -4,7 +4,12 @@ import { type Auth, getAuth, type UserEnv } from "./auth";
 import { type Database, getDb } from "./db";
 import { eventRoutes, eventTemplateRoutes } from "./events";
 
-export function createApp(auth: () => Auth, db: () => Database) {
+export function createApp(
+  auth: () => Auth,
+  db: () => Database,
+  /** 画像の保存先。決めていなければ、画像だけが使えない。 */
+  imageDir: () => string | undefined = () => process.env.IMAGE_STORAGE_DIR || undefined,
+) {
   const requireUser = createMiddleware<UserEnv>(async (c, next) => {
     const session = await auth().api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "ログインしてください" }, 401);
@@ -32,7 +37,7 @@ export function createApp(auth: () => Auth, db: () => Database) {
         return c.json({ id, name, email });
       })
       .route("/event-templates", eventTemplateRoutes(db))
-      .route("/events", eventRoutes(db))
+      .route("/events", eventRoutes(db, imageDir))
   );
 }
 

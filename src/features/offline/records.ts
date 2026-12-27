@@ -1,5 +1,6 @@
 import type { Purchase, PurchaseRecord, PurchaseState } from "@/features/purchases/api";
 import { db, type RecordEntry } from "./db";
+import { deletePhotos } from "./impulses";
 
 const time = (date: string | null) => (date === null ? -Infinity : Date.parse(date));
 
@@ -43,14 +44,16 @@ export async function addRecord(
 
 /** 同期待ちの数。端末内DBを使えなければ、記録も無い。 */
 export async function countWaiting(userId: string) {
-  const counts = [db.records, db.impulses].map((table) =>
+  const counts = [db.records, db.impulses, db.photos].map((table) =>
     table.where("[userId+state]").equals([userId, "waiting"]).count().catch(() => 0),
   );
   return (await Promise.all(counts)).reduce((sum, count) => sum + count, 0);
 }
 
 /** 断られた記録の知らせを閉じる。 */
-export const discardRejected = (userId: string) =>
-  Promise.all(
+export async function discardRejected(userId: string) {
+  await deletePhotos(await db.photos.where("[userId+state]").equals([userId, "rejected"]).toArray());
+  await Promise.all(
     [db.records, db.impulses].map((table) => table.where("[userId+state]").equals([userId, "rejected"]).delete()),
   );
+}

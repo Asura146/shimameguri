@@ -1,4 +1,5 @@
 import { readCurrentUser } from "@/features/auth/current-user";
+import { uploadImage } from "@/features/images/api";
 import { sendImpulse } from "@/features/impulse/api";
 import { recordPurchase } from "@/features/purchases/api";
 import { db, type ImpulseEntry, type RecordEntry } from "./db";
@@ -56,11 +57,12 @@ export async function sendWaiting(userId: string, send: typeof recordPurchase = 
 /** 突発購入を送った結果を、端末に反映する。 */
 async function settleImpulse(entry: ImpulseEntry, sent: Extract<Awaited<ReturnType<typeof sendImpulse>>, { result: "saved" | "rejected" }>) {
   const key: [string, string] = [entry.userId, entry.id];
-  await db.transaction("rw", db.events, db.impulses, async () => {
+  await db.transaction("rw", db.events, db.impulses, db.photos, async () => {
     // イベントの削除などで、送っている間に端末から消えていた。
     if (!(await db.impulses.get(key))) return;
     if (sent.result === "rejected") {
       await db.impulses.update(key, { state: "rejected" });
+      await db.photos.update(key, { state: "rejected" });
       return;
     }
     await db.impulses.update(key, { state: "synced", syncedAt: Date.now() });
@@ -88,6 +90,47 @@ export async function sendWaitingImpulses(userId: string, send: typeof sendImpul
   }
 }
 
+/** 突発購入の写真を送る。突発購入が届いてからでないと付けられないので、sendWaitingImpulses のあとに呼ぶ。 */
+export async function sendWaitingPhotos(userId: string, send: typeof uploadImage = uploadImage) {
+  const old = await db.photos
+    .where("[userId+state]")
+    .equals([userId, "synced"])
+    .filter(({ syncedAt = 0 }) => syncedAt < Date.now() - KEEP_SYNCED)
+    .toArray();
+  for (const { impulseId, imageId, eventId } of old) {
+    await db.photos.delete([userId, impulseId]);
+    // ダウンロード済みのイベントの画像は、saveImages が片付ける。
+    if (!(await db.events.get([userId, eventId]))) await db.images.delete([userId, imageId, "full"]);
+  }
+  const waiting = await db.photos.where("[userId+state]").equals([userId, "waiting"]).sortBy("addedAt");
+  for (const { eventId, impulseId, imageId } of waiting) {
+    const key: [string, string] = [userId, impulseId];
+    if ((await db.impulses.get(key))?.state === "waiting") continue;
+    const image = await db.images.get([userId, imageId, "full"]);
+    if (!image) {
+      await db.photos.delete(key);
+      continue;
+    }
+    const target = { id: imageId, kind: "impulse", targetId: impulseId } as const;
+    const sent = await send(eventId, target, new Blob([image.data], { type: image.type }));
+    if (sent.result === "failed") return;
+    await db.transaction("rw", db.events, db.photos, async () => {
+      // 送っている間に、編集の画面で替えたか、端末から消していた。
+      if ((await db.photos.get(key))?.imageId !== imageId) return;
+      if (sent.result === "rejected") {
+        await db.photos.update(key, { state: "rejected" });
+        return;
+      }
+      await db.photos.update(key, { state: "synced", syncedAt: Date.now() });
+      const saved = await db.events.get([userId, eventId]);
+      if (!saved) return;
+      const data = savedData(saved);
+      const impulses = data.impulses.map((impulse) => (impulse.id === impulseId ? { ...impulse, imageId } : impulse));
+      await db.events.put({ ...saved, data: { ...data, impulses } });
+    });
+  }
+}
+
 let running: Promise<void> | null = null;
 let again = false;
 
@@ -105,6 +148,7 @@ export function syncRecords(): Promise<void> {
         if (userId) {
           await sendWaiting(userId);
           await sendWaitingImpulses(userId);
+          await sendWaitingPhotos(userId);
         }
       } while (again);
     } catch {

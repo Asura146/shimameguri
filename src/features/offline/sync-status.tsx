@@ -7,13 +7,13 @@ import { useCurrentUser } from "@/features/auth/current-user";
 import { formatYen } from "@/features/events/format";
 import { discardRejected } from "./records";
 import { syncRecords } from "./sync";
-import { useImpulseEntries, useRecords } from "./use-records";
+import { useImpulseEntries, usePhotoEntries, useRecords } from "./use-records";
 
 /** 同期待ちがある間、送り直す間隔。 */
 const RETRY_INTERVAL = 30_000;
 
 export function useWaitingCount() {
-  const entries = [...(useRecords() ?? []), ...(useImpulseEntries() ?? [])];
+  const entries = [...(useRecords() ?? []), ...(useImpulseEntries() ?? []), ...(usePhotoEntries() ?? [])];
   return entries.filter(({ state }) => state === "waiting").length;
 }
 
@@ -26,12 +26,14 @@ export function RecordSync() {
   const waiting = useWaitingCount() > 0;
   const records = useRecords() ?? [];
   const impulses = useImpulseEntries() ?? [];
+  const photos = usePhotoEntries() ?? [];
   const rejected = [
     ...records.filter(({ state }) => state === "rejected").map(({ title }) => title),
     // 払った記録なので、書き留められるよう金額も出す。
     ...impulses
       .filter(({ state }) => state === "rejected")
       .map(({ place, amount }) => `突発購入「${place}」${formatYen(amount)}`),
+    ...photos.filter(({ state }) => state === "rejected").map(({ place }) => `突発購入「${place}」の写真`),
   ];
 
   useEffect(() => {

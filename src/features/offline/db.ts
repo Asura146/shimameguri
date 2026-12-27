@@ -2,6 +2,7 @@ import { Dexie, type Table } from "dexie";
 import type { LoadedEvent } from "@/features/circles/api";
 import type { ImpulseInput } from "@/features/impulse/api";
 import type { PurchaseState } from "@/features/purchases/api";
+import type { ImageSize } from "@/server/image-rules";
 
 /** 「当日用ダウンロード」で端末に保存した、イベント1つ分の内容。 */
 export type SavedEvent = { userId: string; eventId: string; savedAt: number; data: LoadedEvent };
@@ -32,10 +33,38 @@ export type ImpulseEntry = ImpulseInput & {
   syncedAt?: number;
 };
 
+/**
+ * この端末で付けた、突発購入の写真。中身は images に入れる。state の意味は RecordEntry と同じ。
+ * 金額の記録を写真のせいで遅らせないよう、突発購入とは別に送る。
+ */
+export type PhotoEntry = {
+  userId: string;
+  eventId: string;
+  impulseId: string;
+  imageId: string;
+  /** 同期できなかったときに、どれのことかを伝えるため。 */
+  place: string;
+  addedAt: number;
+  state: RecordEntry["state"];
+  syncedAt?: number;
+};
+
+/** 端末に保存した画像の中身。Blob のままだと保存に失敗するブラウザがあるので、ArrayBuffer で持つ。 */
+export type SavedImage = {
+  userId: string;
+  eventId: string;
+  imageId: string;
+  size: ImageSize;
+  type: string;
+  data: ArrayBuffer;
+};
+
 type OfflineDb = Dexie & {
   events: Table<SavedEvent, [string, string]>;
   records: Table<RecordEntry, [string, string]>;
   impulses: Table<ImpulseEntry, [string, string]>;
+  photos: Table<PhotoEntry, [string, string]>;
+  images: Table<SavedImage, [string, string, ImageSize]>;
 };
 
 /** 1台を何人かで使っても混ざらないよう、どれもログインしている人ごとに分ける。 */
@@ -46,4 +75,8 @@ db.version(1).stores({
 });
 db.version(2).stores({
   impulses: "[userId+id], userId, [userId+eventId], [userId+state]",
+});
+db.version(3).stores({
+  photos: "[userId+impulseId], userId, [userId+eventId], [userId+state]",
+  images: "[userId+imageId+size], userId, [userId+eventId]",
 });

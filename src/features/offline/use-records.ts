@@ -5,8 +5,8 @@ import { useCurrentUser } from "@/features/auth/current-user";
 import { circleKey, type LoadedEvent, loadCircle, loadCircles } from "@/features/circles/api";
 import { type State, useLoad } from "@/features/events/use-load";
 import type { Purchase } from "@/features/purchases/api";
-import { db, type ImpulseEntry, type RecordEntry } from "./db";
-import { applyImpulses } from "./impulses";
+import { db, type ImpulseEntry, type PhotoEntry, type RecordEntry } from "./db";
+import { applyImpulses, applyPhotos } from "./impulses";
 import { applyRecords } from "./records";
 import { readSavedCircle, readSavedCircles } from "./saved-events";
 
@@ -29,6 +29,15 @@ export function useImpulseEntries(): ImpulseEntry[] | undefined {
   );
 }
 
+/** この端末で付けた、突発購入の写真。使い方は useRecords と同じ。 */
+export function usePhotoEntries(): PhotoEntry[] | undefined {
+  const userId = useCurrentUser()?.id;
+  return useLiveQuery(
+    async () => (userId ? db.photos.where({ userId }).toArray().catch(() => []) : []),
+    [userId],
+  );
+}
+
 /** 端末での記録を読み終わるまで待ち、記録する前の内容が一瞬出るのを防ぐ。 */
 function withRecords<T extends { purchases: Purchase[] }>(state: State<T>, records: RecordEntry[] | undefined): State<T> {
   if (state.status !== "ready") return state;
@@ -41,10 +50,11 @@ export function useCircles(eventId: string): { state: State<LoadedEvent>; retry:
   const { state, retry } = useLoad(loadCircles, eventId, readSavedCircles);
   const shown = withRecords(state, useRecords());
   const entries = useImpulseEntries();
+  const photos = usePhotoEntries();
   if (shown.status !== "ready") return { state: shown, retry };
-  if (!entries) return { state: { status: "loading" }, retry };
+  if (!entries || !photos) return { state: { status: "loading" }, retry };
   const inEvent = entries.filter((entry) => entry.eventId === eventId);
-  return { state: { ...shown, data: applyImpulses(shown.data, inEvent) }, retry };
+  return { state: { ...shown, data: applyPhotos(applyImpulses(shown.data, inEvent), photos) }, retry };
 }
 
 /** サークル1つと、その購入。使い方は useCircles と同じ。 */

@@ -1,0 +1,48 @@
+import { hc } from "hono/client";
+import type { AppType } from "@/server/app";
+
+/** 会場では「つながっているのに返ってこない」ことが多いので、待つ時間に上限を付ける。 */
+const TIMEOUT = 15_000;
+
+export const { api } = hc<AppType>("/", {
+  fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+    fetch(input, { ...init, signal: AbortSignal.timeout(TIMEOUT) }),
+});
+
+const OFFLINE = "通信できません。電波のあるところで試してください";
+
+/** target は「イベント」など、保存や削除をするもの。 */
+function errorFor(status: number, target: string, action: string) {
+  const errors: Record<number, string> = {
+    400: "入力した内容を確かめてください",
+    401: "ログインが切れています。ログインし直してください",
+    404: `${target}が見つかりません。ほかの端末で消された可能性があります`,
+    409: `${target}が、ほかの端末か前の保存で変わっています。画面を開き直してください`,
+    422: "外した開催日に、サークルが登録されています。先にサークルの開催日を変えるか、サークルを削除してください",
+  };
+  return errors[status] ?? `${action}できませんでした。時間をおいて試してください`;
+}
+
+/** status は、サーバから断られたときだけ入る。 */
+export type SaveResult = { id: string } | { error: string; status?: number };
+
+/** 404 などはメンバーかどうかの確認が返し、型には出てこないので、応答は広い型で受ける。 */
+export async function save(target: string, request: () => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>): Promise<SaveResult> {
+  try {
+    const res = await request();
+    if (!res.ok) return { error: errorFor(res.status, target, "保存"), status: res.status };
+    return (await res.json()) as { id: string };
+  } catch {
+    return { error: OFFLINE };
+  }
+}
+
+/** 失敗したときだけ、画面に出す文を返す。すでに消えていたら成功とみなす。 */
+export async function remove(target: string, request: () => Promise<{ ok: boolean; status: number }>): Promise<string | undefined> {
+  try {
+    const { ok, status } = await request();
+    return ok || status === 404 ? undefined : errorFor(status, target, "削除");
+  } catch {
+    return OFFLINE;
+  }
+}

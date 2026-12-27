@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
+import { useSending } from "@/components/use-sending";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "@/server/event-rules";
 import {
   createEvent,
@@ -29,7 +29,6 @@ const BUDGET_ERROR = `予算は、${formatYen(BUDGET_MAX)}までの数字で入�
 export function EventForm({ templates, event: loaded }: { templates: EventTemplate[]; event?: EventDetail }) {
   // 開いたときのまま持つ。読み直したものに替えると、version だけ新しくなり、古い入力で上書きできてしまう。
   const [event] = useState(loaded);
-  const router = useRouter();
   const [days, setDays] = useState<DayRow[]>(
     () =>
       event?.days.map(({ id, date, budget }, key) => ({ key, id, date, budget: yenText(budget) })) ?? [
@@ -40,22 +39,7 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
   const [newId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState("");
   const [alreadyCreated, setAlreadyCreated] = useState(false);
-  const [sending, setSending] = useState(false);
-
-  // 応答を待つ間にほかの画面へ移っていたら、そこから勝手に移動させない。
-  const visible = useRef(false);
-  useEffect(() => {
-    visible.current = true;
-    return () => {
-      visible.current = false;
-    };
-  }, []);
-
-  /** 移動するときは送信中のままにして、画面が切り替わる前にもう一度押されるのを防ぐ。 */
-  const leave = (href: string) => {
-    if (visible.current) router.replace(href);
-    else setSending(false);
-  };
+  const { sending, setSending, leave } = useSending();
 
   const changeDay = (key: number, change: Partial<DayRow>) =>
     setDays(days.map((day) => (day.key === key ? { ...day, ...change } : day)));

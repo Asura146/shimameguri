@@ -21,7 +21,7 @@ trap finish EXIT
 
 mkdir "$work/cloud"
 cp deploy/compose.yaml deploy/backup.sh "$work/"
-printf 'IMAGE_TAG=%s\nAPP_BIND=127.0.0.1:%s\nPOSTGRES_PASSWORD=test-only\n' "$TAG" "$PORT" >"$work/.env"
+printf 'IMAGE_TAG=%s\nAPP_BIND=127.0.0.1:%s\nPOSTGRES_PASSWORD=test-only\nBETTER_AUTH_SECRET=%s\nBETTER_AUTH_URL=http://127.0.0.1:%s\n' "$TAG" "$PORT" "$(openssl rand -hex 32)" "$PORT" >"$work/.env"
 touch "$work/rclone.conf" "$work/out"
 echo "$work/cloud" >"$work/backup-remote"
 age-keygen -o "$work/key" 2>/dev/null

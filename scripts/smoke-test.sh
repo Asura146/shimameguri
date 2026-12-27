@@ -6,6 +6,9 @@ set -euo pipefail
 export IMAGE_TAG="${1:?コミット番号を指定する}"
 export APP_BIND="127.0.0.1:${SMOKE_PORT:-3100}"
 export POSTGRES_PASSWORD=smoke-test-only
+export BETTER_AUTH_URL="http://$APP_BIND"
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+export BETTER_AUTH_SECRET
 
 cd "$(dirname "$0")/.."
 # 名前を分け、終わったときにこの確認用のDBだけを消す。
@@ -36,6 +39,18 @@ echo "offline files: $(wc -l <<<"$urls" | tr -d ' ')"
 table=$(compose exec -T db psql -U app -d shimameguri -tAc "select to_regclass('public.events')")
 echo "table: $table"
 test "$table" = events
+
+# アカウントを作り、ログインしたときだけ API を使える。
+me() { curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$@" "http://$APP_BIND/api/me"; }
+test "$(me)" = 401
+password=$(openssl rand -hex 16)
+compose run --rm --no-deps -T migrate node set-user.cjs smoke@example.com 確認用 <<<"$password"
+cookie=$(curl -fsS --max-time 5 -o /dev/null -D - "http://$APP_BIND/api/auth/sign-in/email" \
+  -H 'Content-Type: application/json' -H "Origin: http://$APP_BIND" \
+  -d "{\"email\":\"smoke@example.com\",\"password\":\"$password\"}" |
+  sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' | head -n 1)
+test "$(me -H "Cookie: $cookie")" = 200
+echo "login: ok"
 
 # もう一度動かしても、適用済みのものは実行されない。
 compose run --rm --no-deps -T migrate </dev/null

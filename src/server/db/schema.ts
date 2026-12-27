@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { ITEM_KINDS, PRIORITIES, PURCHASE_STATUSES } from "../item-rules";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true })
@@ -208,4 +209,52 @@ export const exhibits = pgTable(
     memo: text().notNull().default(""),
   },
   (table) => [index().on(table.eventId), index().on(table.circleId), index().on(table.dayId)],
+);
+
+// --- 頒布物と購入 ---
+
+/** 頒布物。配置に付くので、2日出るサークルでは日ごとに登録する。 */
+export const items = pgTable(
+  "items",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    exhibitId: uuid()
+      .notNull()
+      .references(() => exhibits.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    kind: text({ enum: ITEM_KINDS }).notNull(),
+    /** 1つの価格(円)。null はまだ分からない。 */
+    price: integer(),
+    /** 数量と優先度も含めて、編集のたびに1増える。使い方は events と同じ。 */
+    version: integer().notNull().default(1),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [index().on(table.exhibitId)],
+);
+
+/**
+ * 購入。頒布物を登録すると、自分が買うものとして1件できる。
+ * 圏外でも記録できるよう、ID は端末で作る。どちらの記録が新しいかは updatedAt で分かる。
+ */
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid().primaryKey(),
+    itemId: uuid()
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    /** 買う人。いまは登録した人だけ。 */
+    assigneeId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    qty: integer().notNull(),
+    priority: text({ enum: PRIORITIES }).notNull(),
+    status: text({ enum: PURCHASE_STATUSES }).notNull().default("planned"),
+    /** 実際に払った合計(円)。購入済のときだけ入る。null は、払った額が分からない。 */
+    paidAmount: integer(),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [index().on(table.itemId), index().on(table.assigneeId)],
 );

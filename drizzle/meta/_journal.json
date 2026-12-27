@@ -43,6 +43,13 @@
       "when": 1798346474161,
       "tag": "0005_circles",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798355536730,
+      "tag": "0006_items_purchases",
+      "breakpoints": true
     }
   ]
 }

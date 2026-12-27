@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { inputClass, Labeled } from "@/components/form-parts";
+import { SelectField } from "@/components/form-parts";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import type { EventDetail } from "@/features/events/api";
 import { useSelectedDay } from "@/features/events/selected-day";
 import type { Purchase } from "@/features/purchases/api";
@@ -40,41 +44,37 @@ export function CircleList({
 
   return (
     <>
-      <Link
-        href={`/events/${event.id}/circles/new`}
-        className="flex min-h-12 items-center justify-center rounded-xl bg-accent font-bold text-white"
-      >
+      <Link href={`/events/${event.id}/circles/new`} className={buttonVariants()}>
         サークルを登録する
       </Link>
       {inDays.length === 0 ? (
         <p>{day && event.days.length > 1 ? `${day.label}のサークルは、まだありません。` : "まだサークルがありません。"}</p>
       ) : (
         <>
-          <input
+          <Input
             type="search"
             aria-label="サークルを探す"
             placeholder="名前・著者名・X ID・スペースで探す"
             value={search}
             onChange={(change) => changeFilter({ search: change.target.value })}
-            className={inputClass}
           />
           <div className="grid grid-cols-2 gap-3">
-            <Labeled label="並び順">
-              <select value={sort} onChange={(change) => changeFilter({ sort: change.target.value as SortKey })} className={inputClass}>
-                <option value="space">スペース順</option>
-                <option value="visit">巡回順</option>
-                <option value="priority">優先度順</option>
-              </select>
-            </Labeled>
+            <SelectField
+              label="並び順"
+              value={sort}
+              onChange={(change) => changeFilter({ sort: change.target.value as SortKey })}
+            >
+              <NativeSelectOption value="space">スペース順</NativeSelectOption>
+              <NativeSelectOption value="visit">巡回順</NativeSelectOption>
+              <NativeSelectOption value="priority">優先度順</NativeSelectOption>
+            </SelectField>
             {halls.length > 0 && (
-              <Labeled label="ホール">
-                <select value={hall} onChange={(change) => changeFilter({ hall: change.target.value })} className={inputClass}>
-                  <option value="">すべて</option>
-                  {halls.map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                </select>
-              </Labeled>
+              <SelectField label="ホール" value={hall} onChange={(change) => changeFilter({ hall: change.target.value })}>
+                <NativeSelectOption value="">すべて</NativeSelectOption>
+                {halls.map((name) => (
+                  <NativeSelectOption key={name}>{name}</NativeSelectOption>
+                ))}
+              </SelectField>
             )}
           </div>
           <p role="status">{shown.length === 0 ? "条件に合うサークルがありません" : `${shown.length}件`}</p>
@@ -87,7 +87,7 @@ export function CircleList({
                 <ul className="flex flex-col gap-3">
                   {rows.map((exhibit) => (
                     <li key={exhibit.id}>
-                      <Card eventId={event.id} exhibit={exhibit} />
+                      <CircleCard eventId={event.id} exhibit={exhibit} />
                     </li>
                   ))}
                 </ul>
@@ -100,23 +100,25 @@ export function CircleList({
   );
 }
 
-function Card({ eventId, exhibit }: { eventId: string; exhibit: ListedExhibit }) {
+function CircleCard({ eventId, exhibit }: { eventId: string; exhibit: ListedExhibit }) {
   const { circle, visitOrder, memo } = exhibit;
   return (
-    <Link href={`/events/${eventId}/circles/${circle.id}`} className="flex flex-col gap-1 rounded-xl bg-white p-4 shadow-sm">
-      <span className="flex items-baseline justify-between gap-4">
-        <span className="min-w-0 text-lg font-bold break-words">
-          <SpaceText {...exhibit} />
+    <Link href={`/events/${eventId}/circles/${circle.id}`} className="block rounded-xl">
+      <Card className="gap-1 px-4">
+        <span className="flex items-baseline justify-between gap-4">
+          <span className="min-w-0 text-lg font-bold break-words">
+            <SpaceText {...exhibit} />
+          </span>
+          {visitOrder !== null && <span className="shrink-0 text-sm">巡回 {visitOrder}</span>}
         </span>
-        {visitOrder !== null && <span className="shrink-0 text-sm">巡回 {visitOrder}</span>}
-      </span>
-      <span className="font-bold break-words">{circle.name}</span>
-      {circle.authors.length > 0 && (
-        <span className="text-sm break-words">
-          {circle.authors.map(({ name, xHandle }) => name || `@${xHandle}`).join("、")}
-        </span>
-      )}
-      {memo && <span className="line-clamp-2 text-sm break-words">{memo}</span>}
+        <span className="font-bold break-words">{circle.name}</span>
+        {circle.authors.length > 0 && (
+          <span className="text-sm break-words">
+            {circle.authors.map(({ name, xHandle }) => name || `@${xHandle}`).join("、")}
+          </span>
+        )}
+        {memo && <span className="line-clamp-2 text-sm break-words">{memo}</span>}
+      </Card>
     </Link>
   );
 }

@@ -1,8 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
+import { AlreadyCreated, SelectField, SubmitButton, TextareaField, TextField } from "@/components/form-parts";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import { useSending } from "@/components/use-sending";
 import type { EventDetail } from "@/features/events/api";
 import { formatDate } from "@/features/events/format";
@@ -10,15 +13,7 @@ import { useSelectedDay } from "@/features/events/selected-day";
 import { discardLoaded } from "@/features/events/use-load";
 import { AUTHORS_MAX, CIRCLE_NAME_MAX, VISIT_ORDER_MAX } from "@/server/circle-rules";
 import { MEMO_MAX } from "@/server/event-rules";
-import {
-  type CircleDetail,
-  type CircleValues,
-  createCircle,
-  deleteCircle,
-  loadCircle,
-  loadCircles,
-  updateCircle,
-} from "./api";
+import { type CircleDetail, type CircleValues, createCircle, deleteCircle, loadCircle, loadCircles, updateCircle } from "./api";
 import { parseVisitOrder, parseXHandle } from "./parse-input";
 import { canPick, isHalfPicked, SpaceInput, SpaceModeSwitch, type SpaceValue } from "./space-input";
 import { useSpaceMode } from "./space-mode";
@@ -123,7 +118,8 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
   };
 
   const remove = async (target: CircleDetail) => {
-    if (!confirm(`「${target.name}」を、すべての開催日から削除します。登録した頒布物と購入の記録も消えます。元に戻せません。`)) return;
+    if (!confirm(`「${target.name}」を、すべての開催日から削除します。登録した頒布物と購入の記録も消えます。元に戻せません。`))
+      return;
     setError("");
     setSending(true);
     const failure = await deleteCircle(event.id, target.id);
@@ -138,18 +134,18 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
 
   return (
     <form method="post" onSubmit={save} className="flex flex-col gap-5">
-      <Field label="サークル名" name="name" defaultValue={circle?.name} maxLength={CIRCLE_NAME_MAX} required />
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 font-bold">著者</legend>
+      <TextField label="サークル名" name="name" defaultValue={circle?.name} maxLength={CIRCLE_NAME_MAX} required />
+      <FieldSet className="gap-3">
+        <FieldLegend>著者</FieldLegend>
         {authors.map((author) => (
-          <div key={author.key} className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
-            <Field
+          <Card key={author.key} className="gap-3 px-4">
+            <TextField
               label="著者名"
               value={author.name}
               onChange={(change) => changeAuthor(author.key, { name: change.target.value })}
               maxLength={CIRCLE_NAME_MAX}
             />
-            <Field
+            <TextField
               label="X ID"
               value={author.xHandle}
               onChange={(change) => changeAuthor(author.key, { xHandle: change.target.value })}
@@ -159,49 +155,44 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
               spellCheck={false}
             />
             {authors.length > 1 && (
-              <button
-                type="button"
+              <Button
+                variant="link"
+                size="inline"
                 onClick={() => setAuthors(authors.filter(({ key }) => key !== author.key))}
-                className="min-h-11 self-end font-bold text-red-700"
+                className="self-end text-destructive"
               >
                 この著者を外す
-              </button>
+              </Button>
             )}
-          </div>
+          </Card>
         ))}
         {authors.length < AUTHORS_MAX && (
-          <button
-            type="button"
-            onClick={() => setAuthors([...authors, emptyAuthor(nextKey(authors))])}
-            className="min-h-12 rounded-xl border border-foreground/40 bg-white font-bold"
-          >
+          <Button variant="outline" onClick={() => setAuthors([...authors, emptyAuthor(nextKey(authors))])}>
             著者を追加
-          </button>
+          </Button>
         )}
-      </fieldset>
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 font-bold">配置</legend>
+      </FieldSet>
+      <FieldSet className="gap-3">
+        <FieldLegend>配置</FieldLegend>
         {pickable && <SpaceModeSwitch mode={spaceMode} />}
         {rows.map((row) => (
-          <div key={row.key} className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
+          <Card key={row.key} className="gap-3 px-4">
             {event.days.length > 1 && (
-              <Labeled label="開催日">
-                <select
-                  value={row.dayId}
-                  onChange={(change) => changeRow(row.key, { dayId: change.target.value })}
-                  className={inputClass}
-                  required
-                >
-                  <option value="" disabled>
-                    選んでください
-                  </option>
-                  {event.days.map((day) => (
-                    <option key={day.id} value={day.id}>
-                      {day.label} {formatDate(day.date)}
-                    </option>
-                  ))}
-                </select>
-              </Labeled>
+              <SelectField
+                label="開催日"
+                value={row.dayId}
+                onChange={(change) => changeRow(row.key, { dayId: change.target.value })}
+                required
+              >
+                <NativeSelectOption value="" disabled>
+                  選んでください
+                </NativeSelectOption>
+                {event.days.map((day) => (
+                  <NativeSelectOption key={day.id} value={day.id}>
+                    {day.label} {formatDate(day.date)}
+                  </NativeSelectOption>
+                ))}
+              </SelectField>
             )}
             <SpaceInput
               template={event.template}
@@ -209,61 +200,50 @@ export function CircleForm({ event: loadedEvent, circle: loadedCircle }: { event
               value={row}
               onChange={({ spaceRaw, pick }) => changeRow(row.key, { spaceRaw, pick })}
             />
-            <Field
+            <TextField
               label="巡回順"
               value={row.visitOrder}
               onChange={(change) => changeRow(row.key, { visitOrder: change.target.value })}
               inputMode="numeric"
               hint="回る順番の数字。決めていなければ空のまま"
             />
-            <Labeled label="メモ">
-              <textarea
-                value={row.memo}
-                onChange={(change) => changeRow(row.key, { memo: change.target.value })}
-                maxLength={MEMO_MAX}
-                rows={3}
-                placeholder="列の場所、頒布開始時間など"
-                className={`${inputClass} py-3`}
-              />
-            </Labeled>
+            <TextareaField
+              label="メモ"
+              value={row.memo}
+              onChange={(change) => changeRow(row.key, { memo: change.target.value })}
+              maxLength={MEMO_MAX}
+              rows={3}
+              placeholder="列の場所、頒布開始時間など"
+            />
             {rows.length > 1 && (
-              <button
-                type="button"
+              <Button
+                variant="link"
+                size="inline"
                 onClick={() => setRows(rows.filter(({ key }) => key !== row.key))}
-                className="min-h-11 self-end font-bold text-red-700"
+                className="self-end text-destructive"
               >
                 この配置を外す
-              </button>
+              </Button>
             )}
-          </div>
+          </Card>
         ))}
         {rows.length < event.days.length && (
-          <button type="button" onClick={addRow} className="min-h-12 rounded-xl border border-foreground/40 bg-white font-bold">
+          <Button variant="outline" onClick={addRow}>
             別の日の配置を追加
-          </button>
+          </Button>
         )}
-      </fieldset>
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      </FieldSet>
+      <FieldError>{error}</FieldError>
       {alreadyCreated && (
-        <div role="alert" className="flex flex-col gap-2 rounded-xl border border-red-700 bg-white p-4">
-          <p>前の送信で、サークルは登録済みです。いまの入力は保存していません。直すときは、登録済みのサークルを編集してください。</p>
-          <Link href={`${eventHref}/circles/${newId}`} replace className="flex min-h-11 items-center self-start font-bold text-accent">
-            登録済みのサークルを開く
-          </Link>
-        </div>
+        <AlreadyCreated href={`${eventHref}/circles/${newId}`} linkText="登録済みのサークルを開く">
+          前の送信で、サークルは登録済みです。いまの入力は保存していません。直すときは、登録済みのサークルを編集してください。
+        </AlreadyCreated>
       )}
       <SubmitButton disabled={sending}>{circle ? "保存する" : "登録する"}</SubmitButton>
       {circle && (
-        <button
-          type="button"
-          onClick={() => remove(circle)}
-          disabled={sending}
-          className="min-h-12 rounded-xl border border-red-700 font-bold text-red-700 disabled:opacity-60"
-        >
+        <Button variant="destructive" onClick={() => remove(circle)} disabled={sending}>
           このサークルを削除
-        </button>
+        </Button>
       )}
     </form>
   );

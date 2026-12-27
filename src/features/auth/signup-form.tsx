@@ -2,7 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Field, SubmitButton } from "@/components/form-parts";
+import { SubmitButton, TextField } from "@/components/form-parts";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldError } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
 import { NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/server/account-rules";
 import { authClient } from "./client";
 import { saveCurrentUser } from "./current-user";
@@ -48,7 +51,7 @@ export function SignupForm() {
   return (
     // 画面の準備ができる前に押されても、パスワードが URL に載らないよう POST にしておく。
     <form method="post" onSubmit={signUp} className="flex flex-col gap-5">
-      <Field
+      <TextField
         label="名前"
         hint="一緒に使う人に見えます(ニックネーム可)"
         name="name"
@@ -56,9 +59,9 @@ export function SignupForm() {
         maxLength={NAME_MAX}
         required
       />
-      <Field label="メールアドレス" name="email" type="email" autoComplete="username" required />
+      <TextField label="メールアドレス" name="email" type="email" autoComplete="username" required />
       <div className="flex flex-col gap-2">
-        <Field
+        <TextField
           label="パスワード"
           hint={`${PASSWORD_MIN}文字以上`}
           name="password"
@@ -68,19 +71,12 @@ export function SignupForm() {
           maxLength={PASSWORD_MAX}
           required
         />
-        <label className="flex min-h-11 items-center gap-2">
-          <input
-            type="checkbox"
-            checked={showPassword}
-            onChange={(event) => setShowPassword(event.target.checked)}
-            className="size-5 accent-accent"
-          />
+        <Label className="min-h-11 font-normal">
+          <Checkbox checked={showPassword} onCheckedChange={setShowPassword} />
           パスワードを表示する
-        </label>
+        </Label>
       </div>
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <FieldError>{error}</FieldError>
       <SubmitButton disabled={sending}>{sending ? "登録しています…" : "登録する"}</SubmitButton>
     </form>
   );

@@ -1,8 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
+import { AlreadyCreated, SelectField, SubmitButton, TextField } from "@/components/form-parts";
+import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import { useSending } from "@/components/use-sending";
 import { type CircleDetail, loadCircle, loadCircles } from "@/features/circles/api";
 import type { EventDetail } from "@/features/events/api";
@@ -100,67 +102,51 @@ export function ItemForm({
     <form method="post" onSubmit={save} className="flex flex-col gap-5">
       <p className="font-bold break-words">{circle.name}</p>
       {circle.exhibits.length > 1 && (
-        <Labeled label="開催日">
-          <select name="exhibitId" defaultValue={item?.exhibitId ?? exhibitId} className={inputClass}>
-            {circle.exhibits.map(({ id, dayId }) => {
-              const day = event.days.find((candidate) => candidate.id === dayId);
-              return (
-                <option key={id} value={id}>
-                  {day && `${day.label} ${formatDate(day.date)}`}
-                </option>
-              );
-            })}
-          </select>
-        </Labeled>
+        <SelectField label="開催日" name="exhibitId" defaultValue={item?.exhibitId ?? exhibitId}>
+          {circle.exhibits.map(({ id, dayId }) => {
+            const day = event.days.find((candidate) => candidate.id === dayId);
+            return (
+              <NativeSelectOption key={id} value={id}>
+                {day && `${day.label} ${formatDate(day.date)}`}
+              </NativeSelectOption>
+            );
+          })}
+        </SelectField>
       )}
-      <Field label="タイトル" name="title" defaultValue={item?.title} maxLength={ITEM_TITLE_MAX} required />
-      <Labeled label="種別">
-        <select name="kind" defaultValue={item?.kind} className={inputClass}>
-          {ITEM_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {KIND_LABELS[kind]}
-            </option>
-          ))}
-        </select>
-      </Labeled>
-      <Field
+      <TextField label="タイトル" name="title" defaultValue={item?.title} maxLength={ITEM_TITLE_MAX} required />
+      <SelectField label="種別" name="kind" defaultValue={item?.kind}>
+        {ITEM_KINDS.map((kind) => (
+          <NativeSelectOption key={kind} value={kind}>
+            {KIND_LABELS[kind]}
+          </NativeSelectOption>
+        ))}
+      </SelectField>
+      <TextField
         label="価格(1つ)"
         name="price"
         defaultValue={item?.price?.toString()}
         inputMode="numeric"
         hint="円。分からなければ空のまま"
       />
-      <Field label="数量" name="qty" defaultValue={purchase?.qty ?? 1} inputMode="numeric" required />
-      <Labeled label="優先度">
-        <select name="priority" defaultValue={purchase?.priority ?? "want"} className={inputClass}>
-          {PRIORITIES.map((priority) => (
-            <option key={priority} value={priority}>
-              {PRIORITY_LABELS[priority]}
-            </option>
-          ))}
-        </select>
-      </Labeled>
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <TextField label="数量" name="qty" defaultValue={purchase?.qty ?? 1} inputMode="numeric" required />
+      <SelectField label="優先度" name="priority" defaultValue={purchase?.priority ?? "want"}>
+        {PRIORITIES.map((priority) => (
+          <NativeSelectOption key={priority} value={priority}>
+            {PRIORITY_LABELS[priority]}
+          </NativeSelectOption>
+        ))}
+      </SelectField>
+      <FieldError>{error}</FieldError>
       {alreadyCreated && (
-        <div role="alert" className="flex flex-col gap-2 rounded-xl border border-red-700 bg-white p-4">
-          <p>前の送信で、頒布物は登録済みです。いまの入力は保存していません。直すときは、登録済みの頒布物を編集してください。</p>
-          <Link href={circleHref} replace className="flex min-h-11 items-center self-start font-bold text-accent">
-            サークルの画面で確かめる
-          </Link>
-        </div>
+        <AlreadyCreated href={circleHref} linkText="サークルの画面で確かめる">
+          前の送信で、頒布物は登録済みです。いまの入力は保存していません。直すときは、登録済みの頒布物を編集してください。
+        </AlreadyCreated>
       )}
       <SubmitButton disabled={sending}>{item ? "保存する" : "登録する"}</SubmitButton>
       {item && (
-        <button
-          type="button"
-          onClick={() => remove(item)}
-          disabled={sending}
-          className="min-h-12 rounded-xl border border-red-700 font-bold text-red-700 disabled:opacity-60"
-        >
+        <Button variant="destructive" onClick={() => remove(item)} disabled={sending}>
           この頒布物を削除
-        </button>
+        </Button>
       )}
     </form>
   );

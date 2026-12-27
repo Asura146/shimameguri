@@ -1,7 +1,11 @@
 "use client";
 
-import { useId } from "react";
-import { Field, inputClass, Labeled } from "@/components/form-parts";
+import { SelectField, TextField } from "@/components/form-parts";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { NativeSelectOption } from "@/components/ui/native-select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { EventDetail } from "@/features/events/api";
 import { parseSpace } from "@/lib/parser/space";
 import { SPACE_MAX } from "@/server/circle-rules";
@@ -20,21 +24,22 @@ const MODES: [SpaceMode, string][] = [
 
 export function SpaceModeSwitch({ mode }: { mode: SpaceMode }) {
   return (
-    <div role="group" aria-label="スペース番号の入れ方" className="flex gap-2">
+    <ToggleGroup
+      aria-label="スペース番号の入れ方"
+      variant="outline"
+      value={[mode]}
+      onValueChange={([value]) => {
+        // 選んであるほうをもう一度押すと空になる。そのときは変えない。
+        if (value) saveSpaceMode(value as SpaceMode);
+      }}
+      className="w-full"
+    >
       {MODES.map(([value, label]) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={mode === value}
-          onClick={() => saveSpaceMode(value)}
-          className={`min-h-11 flex-1 rounded-xl font-bold ${
-            mode === value ? "bg-accent text-white" : "border border-foreground/40 bg-white"
-          }`}
-        >
+        <ToggleGroupItem key={value} value={value} className="flex-1">
           {label}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
@@ -56,11 +61,10 @@ export function SpaceInput({
   value: SpaceValue;
   onChange: (value: SpaceValue) => void;
 }) {
-  const radioName = useId();
   const { spaceRaw } = value;
   if (mode === "text") {
     return (
-      <Field
+      <TextField
         label="スペース番号"
         value={spaceRaw}
         onChange={(change) => onChange({ spaceRaw: change.target.value, pick: null })}
@@ -78,13 +82,17 @@ export function SpaceInput({
   };
   const unreadable = value.pick === null && spaceRaw.trim() !== "" && !parseSpace(spaceRaw, template.spacePattern);
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 font-bold">スペース番号</legend>
-      {unreadable && (
-        <p className="text-sm">いまの番号「{spaceRaw}」は、項目に分けられません。下に入れると置き換わります</p>
-      )}
+    <FieldSet className="gap-3">
+      <FieldLegend>スペース番号</FieldLegend>
+      {unreadable && <p className="text-sm">いまの番号「{spaceRaw}」は、項目に分けられません。下に入れると置き換わります</p>}
       <div className="grid grid-cols-2 gap-3">
-        <Select label="ホール" empty="未選択" values={template.hallLabels} value={pick.area} onChange={(area) => change({ area })} />
+        <Select
+          label="ホール"
+          empty="未選択"
+          values={template.hallLabels}
+          value={pick.area}
+          onChange={(area) => change({ area })}
+        />
         <Select
           label="ホール番号"
           empty="指定なし"
@@ -92,7 +100,7 @@ export function SpaceInput({
           value={pick.hallNumber}
           onChange={(hallNumber) => change({ hallNumber })}
         />
-        <Field
+        <TextField
           label="ブロック"
           value={pick.block}
           onChange={(input) => change({ block: input.target.value })}
@@ -101,7 +109,7 @@ export function SpaceInput({
           autoCapitalize="none"
           autoCorrect="off"
         />
-        <Field
+        <TextField
           label="番号"
           value={pick.number}
           onChange={(input) => change({ number: input.target.value })}
@@ -111,25 +119,24 @@ export function SpaceInput({
         />
       </div>
       {template.hasAbSide && (
-        <div role="radiogroup" aria-label="a / b" className="flex gap-3">
+        <RadioGroup
+          aria-label="a / b"
+          value={pick.side}
+          onValueChange={(side) => change({ side })}
+          className="grid-cols-3 gap-3"
+        >
           {SIDES.map((side) => (
-            <label
+            <Label
               key={side}
-              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-foreground/40 font-bold has-checked:border-accent"
+              className="min-h-12 justify-center rounded-lg border border-input bg-card has-data-checked:border-primary"
             >
-              <input
-                type="radio"
-                name={radioName}
-                checked={pick.side === side}
-                onChange={() => change({ side })}
-                className="size-5 accent-accent"
-              />
+              <RadioGroupItem value={side} />
               {side}
-            </label>
+            </Label>
           ))}
-        </div>
+        </RadioGroup>
       )}
-    </fieldset>
+    </FieldSet>
   );
 }
 
@@ -154,14 +161,12 @@ function Select({
   // まとめて入力した「東456」のように、選択肢に無いものも選んだ状態で出す。
   const options = value === "" || values.includes(value) ? values : [...values, value];
   return (
-    <Labeled label={label}>
-      <select value={value} onChange={(change) => onChange(change.target.value)} className={inputClass}>
-        <option value="">{empty}</option>
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-    </Labeled>
+    <SelectField label={label} value={value} onChange={(change) => onChange(change.target.value)}>
+      <NativeSelectOption value="">{empty}</NativeSelectOption>
+      {options.map((option) => (
+        <NativeSelectOption key={option}>{option}</NativeSelectOption>
+      ))}
+    </SelectField>
   );
 }
 

@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import type { FormEvent } from "react";
-import { inputClass } from "@/components/form-parts";
+import { TextField } from "@/components/form-parts";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { formatYen, parseYen } from "@/features/events/format";
+import { cn } from "@/lib/utils";
 import { BUDGET_MAX } from "@/server/event-rules";
 import { PURCHASE_STATUSES } from "@/server/item-rules";
 import type { Purchase, PurchaseRecord } from "./api";
@@ -51,12 +55,12 @@ export function PurchaseRow({
         <Link
           href={`/events/${eventId}/circles/${circleId}/items/${item.id}/edit`}
           aria-label={`${item.title}を編集`}
-          className="-my-2 flex min-h-11 shrink-0 items-center font-bold text-accent"
+          className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2")}
         >
           編集
         </Link>
       </div>
-      <select
+      <NativeSelect
         aria-label={`${item.title}の購入状況`}
         value={status}
         disabled={sending}
@@ -65,40 +69,30 @@ export function PurchaseRow({
           // 支払額は予定の金額で埋めておき、違ったときだけ直してもらう。
           record({ status: next, paidAmount: next === "bought" ? amount : null });
         }}
-        className={inputClass}
       >
         {PURCHASE_STATUSES.map((value) => (
-          <option key={value} value={value}>
+          <NativeSelectOption key={value} value={value}>
             {STATUS_LABELS[value]}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
       {status === "bought" && (
         // 記録した額が変わったら、入力欄もその額に作り直す。
         <form key={paidAmount} onSubmit={savePaid} className="flex items-end gap-2">
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-bold">
-            支払額(合計)
-            <input
-              name="paid"
-              defaultValue={paidAmount?.toString()}
-              inputMode="numeric"
-              placeholder="未入力"
-              disabled={sending}
-              className={inputClass}
-            />
-          </label>
-          <button
-            type="submit"
+          <TextField
+            label="支払額(合計)"
+            name="paid"
+            defaultValue={paidAmount?.toString()}
+            inputMode="numeric"
+            placeholder="未入力"
             disabled={sending}
-            className="min-h-12 shrink-0 rounded-xl border border-foreground/40 bg-white px-4 font-bold disabled:opacity-60"
-          >
+          />
+          <Button type="submit" variant="outline" disabled={sending}>
             支払額を保存
-          </button>
+          </Button>
         </form>
       )}
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <FieldError>{error}</FieldError>
     </div>
   );
 }

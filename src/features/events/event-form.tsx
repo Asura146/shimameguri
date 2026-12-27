@@ -1,8 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { Field, inputClass, Labeled, SubmitButton } from "@/components/form-parts";
+import { AlreadyCreated, SelectField, SubmitButton, TextareaField, TextField } from "@/components/form-parts";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import { useSending } from "@/components/use-sending";
 import { loadCircles } from "@/features/circles/api";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "@/server/event-rules";
@@ -116,23 +119,38 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
 
   return (
     <form method="post" onSubmit={save} className="flex flex-col gap-5">
-      <Field label="名前" name="name" defaultValue={event?.name} maxLength={EVENT_NAME_MAX} placeholder="例: コミックマーケット" required />
-      <Field label="会場" name="venue" defaultValue={event?.venue} maxLength={VENUE_MAX} />
-      <Labeled label="テンプレート" hint="スペース番号の書き方が変わります。コミケ以外は汎用を選んでください">
-        <select name="templateId" defaultValue={event?.template.id} className={inputClass}>
-          {templates.map((template) => (
-            <option key={template.id} value={template.id}>
-              {template.name}
-            </option>
-          ))}
-        </select>
-      </Labeled>
-      <Field label="イベント全体の予算(円)" name="budget" defaultValue={yenText(event?.budget ?? null)} inputMode="numeric" />
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 font-bold">開催日</legend>
+      <TextField
+        label="名前"
+        name="name"
+        defaultValue={event?.name}
+        maxLength={EVENT_NAME_MAX}
+        placeholder="例: コミックマーケット"
+        required
+      />
+      <TextField label="会場" name="venue" defaultValue={event?.venue} maxLength={VENUE_MAX} />
+      <SelectField
+        label="テンプレート"
+        hint="スペース番号の書き方が変わります。コミケ以外は汎用を選んでください"
+        name="templateId"
+        defaultValue={event?.template.id}
+      >
+        {templates.map((template) => (
+          <NativeSelectOption key={template.id} value={template.id}>
+            {template.name}
+          </NativeSelectOption>
+        ))}
+      </SelectField>
+      <TextField
+        label="イベント全体の予算(円)"
+        name="budget"
+        defaultValue={yenText(event?.budget ?? null)}
+        inputMode="numeric"
+      />
+      <FieldSet className="gap-3">
+        <FieldLegend>開催日</FieldLegend>
         {days.map((day) => (
-          <div key={day.key} className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
-            <Field
+          <Card key={day.key} className="gap-3 px-4">
+            <TextField
               label="日付"
               type="date"
               value={day.date}
@@ -141,53 +159,42 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
               max={DATE_MAX}
               required
             />
-            <Field
+            <TextField
               label="この日の予算(円)"
               value={day.budget}
               onChange={(change) => changeDay(day.key, { budget: change.target.value })}
               inputMode="numeric"
             />
             {days.length > 1 && (
-              <button
-                type="button"
+              <Button
+                variant="link"
+                size="inline"
                 onClick={() => setDays(days.filter(({ key }) => key !== day.key))}
-                className="min-h-11 self-end font-bold text-red-700"
+                className="self-end text-destructive"
               >
                 この日を外す
-              </button>
+              </Button>
             )}
-          </div>
+          </Card>
         ))}
         {days.length < DAYS_MAX && (
-          <button type="button" onClick={addDay} className="min-h-12 rounded-xl border border-foreground/40 bg-white font-bold">
+          <Button variant="outline" onClick={addDay}>
             開催日を追加
-          </button>
+          </Button>
         )}
-      </fieldset>
-      <Labeled label="メモ">
-        <textarea name="memo" defaultValue={event?.memo} maxLength={MEMO_MAX} rows={4} className={`${inputClass} py-3`} />
-      </Labeled>
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      </FieldSet>
+      <TextareaField label="メモ" name="memo" defaultValue={event?.memo} maxLength={MEMO_MAX} rows={4} />
+      <FieldError>{error}</FieldError>
       {alreadyCreated && (
-        <div role="alert" className="flex flex-col gap-2 rounded-xl border border-red-700 bg-white p-4">
-          <p>前の送信で、イベントは作成済みです。いまの入力は保存していません。直すときは、作成済みのイベントを編集してください。</p>
-          <Link href={`/events/${newId}`} replace className="flex min-h-11 items-center self-start font-bold text-accent">
-            作成済みのイベントを開く
-          </Link>
-        </div>
+        <AlreadyCreated href={`/events/${newId}`} linkText="作成済みのイベントを開く">
+          前の送信で、イベントは作成済みです。いまの入力は保存していません。直すときは、作成済みのイベントを編集してください。
+        </AlreadyCreated>
       )}
       <SubmitButton disabled={sending}>{event ? "保存する" : "作る"}</SubmitButton>
       {event && (
-        <button
-          type="button"
-          onClick={() => remove(event)}
-          disabled={sending}
-          className="min-h-12 rounded-xl border border-red-700 font-bold text-red-700 disabled:opacity-60"
-        >
+        <Button variant="destructive" onClick={() => remove(event)} disabled={sending}>
           このイベントを削除
-        </button>
+        </Button>
       )}
     </form>
   );

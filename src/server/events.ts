@@ -10,6 +10,7 @@ import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VEN
 import { removeEventImages, sweepImages } from "./image-store";
 import { imageRoutes } from "./images";
 import { impulseRoutes } from "./impulses";
+import { mapRoutes } from "./maps";
 import { purchaseRoutes } from "./purchases";
 import { INVALID, validJson } from "./valid-json";
 
@@ -251,7 +252,8 @@ export function eventRoutes(getDb: () => Database, imageDir: () => string | unde
     .route("/", circleRoutes(getDb))
     .route("/", purchaseRoutes(getDb))
     .route("/", impulseRoutes(getDb))
-    .route("/", imageRoutes(getDb, imageDir));
+    .route("/", imageRoutes(getDb, imageDir))
+    .route("/", mapRoutes(getDb));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

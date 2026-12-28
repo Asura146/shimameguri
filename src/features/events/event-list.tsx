@@ -9,7 +9,8 @@ import { groupEvents } from "./group-events";
 import { LoadStatus, StaleNotice } from "./load-status";
 import { useLoad } from "./use-load";
 
-export function EventList() {
+/** hrefFor は、イベントを押したときに開く画面。 */
+export function EventList({ hrefFor = (eventId) => `/events/${eventId}` }: { hrefFor?: (eventId: string) => string }) {
   const { state, retry } = useLoad(loadEvents, undefined, readSavedEvents);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
 
@@ -18,13 +19,21 @@ export function EventList() {
     <>
       {state.stale && <StaleNotice retry={retry} />}
       {state.data.events.length === 0 && <p>まだイベントがありません。最初のイベントを作りましょう。</p>}
-      <Section title="これからのイベント" events={upcoming} />
-      <Section title="終わったイベント" events={past} />
+      <Section title="これからのイベント" events={upcoming} hrefFor={hrefFor} />
+      <Section title="終わったイベント" events={past} hrefFor={hrefFor} />
     </>
   );
 }
 
-function Section({ title, events }: { title: string; events: EventSummary[] }) {
+function Section({
+  title,
+  events,
+  hrefFor,
+}: {
+  title: string;
+  events: EventSummary[];
+  hrefFor: (eventId: string) => string;
+}) {
   if (events.length === 0) return null;
   return (
     <section className="flex flex-col gap-3">
@@ -32,7 +41,7 @@ function Section({ title, events }: { title: string; events: EventSummary[] }) {
       <ul className="flex flex-col gap-3">
         {events.map((event) => (
           <li key={event.id}>
-            <Link href={`/events/${event.id}`} className="block rounded-xl">
+            <Link href={hrefFor(event.id)} className="block rounded-xl">
               <Card className="gap-1">
                 <CardHeader>
                   <CardTitle className="min-w-0 break-words">{event.name}</CardTitle>

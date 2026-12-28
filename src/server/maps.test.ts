@@ -147,6 +147,28 @@ describe("マップ", () => {
     expect(await files()).toEqual([]);
   });
 
+  test("名前と開催日を変えても、ページとピンは残る", async () => {
+    const { id } = await addMap();
+    const page = await addPage(id);
+    await putPin(page, mine.first);
+    await putPin(page, mine.second);
+    const update = async (body: object) => (await send(owner, "PUT", `${mine.url}/maps/${id}`, body)).status;
+    // 日の違う配置のピンは出なくなり、全日共通に戻すとまた出る。
+    expect(await update({ name: "西ホール", dayId: mine.days[1].id })).toBe(200);
+    expect(await list()).toMatchObject([
+      { id, name: "西ホール", dayId: mine.days[1].id, pageCount: 2, pages: [{ imageId: page, pins: [{ exhibitId: mine.second }] }] },
+    ]);
+    expect(await update({ name: "西ホール", dayId: null })).toBe(200);
+    expect(await pinsOf()).toHaveLength(2);
+
+    const theirs = await createEvent(stranger);
+    for (const body of [{ name: " ", dayId: null }, { name: "東", dayId: theirs.days[0].id }, { name: "東" }]) {
+      expect(await update(body)).toBe(400);
+    }
+    expect((await list())[0]).toMatchObject({ name: "西ホール", dayId: null });
+    expect((await send(owner, "PUT", `${mine.url}/maps/${MISSING}`, { name: "東", dayId: null })).status).toBe(404);
+  });
+
   test("消すと、ページの画像とピンも消える", async () => {
     const { id } = await addMap();
     await putPin(await addPage(id), mine.first);
@@ -205,16 +227,19 @@ test("ログインしていない人と、メンバーでない人には見せ�
   for (const [cookie, status] of [["", 401], [stranger, 404]] as const) {
     expect((await send(cookie, "GET", `${mine.url}/maps`)).status).toBe(status);
     expect((await send(cookie, "POST", `${mine.url}/maps`, { ...map, id: crypto.randomUUID() })).status).toBe(status);
+    expect((await send(cookie, "PUT", `${mine.url}/maps/${map.id}`, { name: "乗っ取り", dayId: null })).status).toBe(status);
     expect((await send(cookie, "DELETE", `${mine.url}/maps/${map.id}`)).status).toBe(status);
     expect(await putPin(page, mine.first, AT, cookie)).toBe(status);
     expect((await send(cookie, "DELETE", pinUrl(page, mine.first))).status).toBe(status);
     expect((await send(cookie, "GET", `${mine.url}/images/${page}/full`)).status).toBe(status);
   }
   // 自分のイベントの URL に、ほかのイベントの ID を入れても触れない。
+  expect((await send(stranger, "PUT", `${theirs.url}/maps/${map.id}`, { name: "乗っ取り", dayId: null })).status).toBe(404);
   expect((await send(stranger, "DELETE", `${theirs.url}/maps/${map.id}`)).status).toBe(404);
   expect((await send(stranger, "DELETE", `${theirs.url}/pins/${page}/${mine.first}`)).status).toBe(404);
   expect((await send(stranger, "PUT", `${theirs.url}/pins/${page}/${theirs.first}`, AT)).status).toBe(404);
   expect((await send(stranger, "POST", `${theirs.url}/maps`, map)).status).toBe(400);
   expect((await putPage(map.id, "&pageNo=2", { cookie: stranger, event: theirs })).status).toBe(404);
+  expect((await list())[0].name).toBe("東ホール");
   expect(await pinsOf()).toEqual([{ exhibitId: mine.first, ...AT }]);
 });

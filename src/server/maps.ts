@@ -7,11 +7,14 @@ import { eventDays, exhibits, mapPages, maps, pins } from "./db/schema";
 import { MAP_NAME_MAX, MAP_PAGES_MAX } from "./map-rules";
 import { INVALID, validJson } from "./valid-json";
 
-const createInput = z.object({
-  id: z.uuid(),
+/** 登録したあとも変えられるもの。 */
+const updateInput = z.object({
   name: z.string().trim().min(1).max(MAP_NAME_MAX),
   /** null は全日共通。 */
   dayId: z.uuid().nullable(),
+});
+const createInput = updateInput.extend({
+  id: z.uuid(),
   pageCount: z.int().min(1).max(MAP_PAGES_MAX),
 });
 const position = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
@@ -21,6 +24,17 @@ const PIN_NOT_FOUND = { error: "ピンを置くマップかサークルが見つ
 
 /** マップを開催日ごとに分けているなら、その日の配置だけをピンにできる。 */
 const sameDay = or(isNull(maps.dayId), eq(maps.dayId, exhibits.dayId));
+
+/** 開催日がこのイベントのものか確かめる。保存が終わるまでの間に、その日が消されないようにもする。 */
+async function lockDay(tx: Database, eventId: string, dayId: string | null) {
+  if (dayId === null) return true;
+  const [day] = await tx
+    .select({ id: eventDays.id })
+    .from(eventDays)
+    .where(and(eq(eventDays.id, dayId), eq(eventDays.eventId, eventId)))
+    .for("share");
+  return day !== undefined;
+}
 
 /** 会場マップとピン。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function mapRoutes(getDb: () => Database) {
@@ -76,15 +90,7 @@ export function mapRoutes(getDb: () => Database) {
         const eventId = c.req.param("eventId");
         const input = c.req.valid("json");
         const saved = await getDb().transaction(async (tx) => {
-          if (input.dayId) {
-            // 確かめてから登録するまでの間に、開催日が消されないようにする。
-            const [day] = await tx
-              .select({ id: eventDays.id })
-              .from(eventDays)
-              .where(and(eq(eventDays.id, input.dayId), eq(eventDays.eventId, eventId)))
-              .for("share");
-            if (!day) return null;
-          }
+          if (!(await lockDay(tx, eventId, input.dayId))) return null;
           await tx
             .insert(maps)
             .values({ ...input, eventId })
@@ -101,6 +107,26 @@ export function mapRoutes(getDb: () => Database) {
           return c.json({ error: "このマップは、別の内容で登録済みです" }, 409);
         }
         return c.json({ id: input.id }, 201);
+      })
+      /**
+       * 名前と開催日を変える。ピンは消さない。
+       * 日が合わなくなったピンは一覧に出ないだけで、開催日を戻せばまた出る。
+       */
+      .put("/:eventId/maps/:mapId", validJson(updateInput), async (c) => {
+        const eventId = c.req.param("eventId");
+        const mapId = z.uuid().safeParse(c.req.param("mapId"));
+        if (!mapId.success) return c.json(MAP_NOT_FOUND, 404);
+        const input = c.req.valid("json");
+        const saved = await getDb().transaction(async (tx) => {
+          if (!(await lockDay(tx, eventId, input.dayId))) return null;
+          return tx
+            .update(maps)
+            .set(input)
+            .where(and(eq(maps.id, mapId.data), eq(maps.eventId, eventId)))
+            .returning({ id: maps.id });
+        });
+        if (!saved) return c.json(INVALID, 400);
+        return saved.length > 0 ? c.json({ id: mapId.data }) : c.json(MAP_NOT_FOUND, 404);
       })
       /** ページの画像は、組み込む側が削除のあとに片付ける。 */
       .delete("/:eventId/maps/:mapId", async (c) => {

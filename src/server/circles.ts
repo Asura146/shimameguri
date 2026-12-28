@@ -11,19 +11,17 @@ import { INVALID, validJson } from "./valid-json";
 
 const isUnique = (values: string[]) => new Set(values).size === values.length;
 
+export const authorInput = z
+  .object({
+    name: z.string().trim().max(CIRCLE_NAME_MAX),
+    xHandle: z.union([z.literal(""), z.string().regex(X_HANDLE)]),
+  })
+  .refine((author) => author.name || author.xHandle);
+
 const circleValues = z.object({
   name: z.string().trim().min(1).max(CIRCLE_NAME_MAX),
   /** 著者。合同サークルでは2人以上になる。 */
-  authors: z
-    .array(
-      z
-        .object({
-          name: z.string().trim().max(CIRCLE_NAME_MAX),
-          xHandle: z.union([z.literal(""), z.string().regex(X_HANDLE)]),
-        })
-        .refine((author) => author.name || author.xHandle),
-    )
-    .max(AUTHORS_MAX),
+  authors: z.array(authorInput).max(AUTHORS_MAX),
   /** 開催日ごとの配置。 */
   exhibits: z
     .array(
@@ -45,19 +43,18 @@ const circleValues = z.object({
 /** id と version の使い方はイベントと同じ。 */
 const createInput = circleValues.extend({ id: z.uuid() });
 const updateInput = circleValues.extend({ version: z.int() });
-type ExhibitInput = z.infer<typeof circleValues>["exhibits"][number];
 
 const NOT_FOUND = { error: "サークルが見つかりません" };
 
 /** 送られた開催日や配置が、このイベントに無い。保存を取り消すために投げる。 */
-class BadReference extends Error {}
+export class BadReference extends Error {}
 /** 画面を開いた後に、サークルが変わっていた。 */
-class Conflict extends Error {}
+export class Conflict extends Error {}
 /** 頒布物かお品書きを登録してある配置を外そうとした。 */
 class ExhibitInUse extends Error {}
 
 /** スペース番号と、それを分けた列。 */
-const spaceColumns = (spaceRaw: string, pattern: string | null) => ({
+export const spaceColumns = (spaceRaw: string, pattern: string | null) => ({
   spaceRaw,
   ...(parseSpace(spaceRaw, pattern) ?? { hall: null, block: null, number: null, side: null }),
 });
@@ -154,7 +151,7 @@ function isSame(saved: NonNullable<Awaited<ReturnType<typeof readCircle>>>, inpu
  * イベントの書式を読み、開催日がこのイベントのものか確かめる。
  * イベントの行をロックし、保存が終わるまでテンプレートと開催日が変わらないようにする。
  */
-async function lockEvent(tx: Database, eventId: string, rows: ExhibitInput[]) {
+export async function lockEvent(tx: Database, eventId: string, rows: { dayId: string }[]) {
   const [event] = await tx
     .select({ spacePattern: eventTemplates.spacePattern })
     .from(events)
@@ -165,6 +162,33 @@ async function lockEvent(tx: Database, eventId: string, rows: ExhibitInput[]) {
   const known = await tx.$count(eventDays, and(eq(eventDays.eventId, eventId), inArray(eventDays.id, dayIds)));
   if (!event || known !== rows.length) throw new BadReference();
   return event.spacePattern;
+}
+
+/** サークルを、著者と配置ごと登録する。同じ ID が登録済みなら、何もせずに false を返す。 */
+export async function insertCircle(
+  tx: Database,
+  eventId: string,
+  { exhibits: rows, authors, id, name }: z.infer<typeof createInput>,
+) {
+  const pattern = await lockEvent(tx, eventId, rows);
+  const created = await tx
+    .insert(circles)
+    .values({ id, name })
+    .onConflictDoNothing({ target: circles.id })
+    .returning({ id: circles.id });
+  if (created.length === 0) return false;
+  await saveAuthors(tx, id, authors);
+  await tx.insert(exhibits).values(
+    rows.map(({ dayId, spaceRaw, visitOrder, memo }) => ({
+      eventId,
+      circleId: id,
+      dayId,
+      visitOrder,
+      memo,
+      ...spaceColumns(spaceRaw, pattern),
+    })),
+  );
+  return true;
 }
 
 /** 配置が1つも無くなったサークルを消す。 */
@@ -228,7 +252,7 @@ export function circleRoutes(getDb: () => Database) {
           .select({
             ...exhibitColumns,
             date: eventDays.date,
-            circle: { id: circles.id, name: circles.name, iconImageId: circles.iconImageId },
+            circle: { id: circles.id, name: circles.name, iconImageId: circles.iconImageId, version: circles.version },
           })
           .from(exhibits)
           .innerJoin(circles, eq(circles.id, exhibits.circleId))
@@ -260,40 +284,21 @@ export function circleRoutes(getDb: () => Database) {
       .post("/:eventId/circles", validJson(createInput), async (c) => {
         const db = getDb();
         const eventId = c.req.param("eventId");
-        const { exhibits: rows, authors, ...values } = c.req.valid("json");
-        if (rows.some((row) => row.id)) return c.json(INVALID, 400);
+        const input = c.req.valid("json");
+        if (input.exhibits.some((row) => row.id)) return c.json(INVALID, 400);
         try {
-          await db.transaction(async (tx) => {
-            const pattern = await lockEvent(tx, eventId, rows);
-            const created = await tx
-              .insert(circles)
-              .values(values)
-              .onConflictDoNothing({ target: circles.id })
-              .returning({ id: circles.id });
-            if (created.length === 0) return;
-            await saveAuthors(tx, values.id, authors);
-            await tx.insert(exhibits).values(
-              rows.map(({ dayId, spaceRaw, visitOrder, memo }) => ({
-                eventId,
-                circleId: values.id,
-                dayId,
-                visitOrder,
-                memo,
-                ...spaceColumns(spaceRaw, pattern),
-              })),
-            );
-          });
+          await db.transaction((tx) => insertCircle(tx, eventId, input));
         } catch (error) {
           if (!(error instanceof BadReference)) throw error;
           return c.json(INVALID, 400);
         }
         // やり直しで前に作ったものが残っていても、同じ内容なら成功とする。
-        const saved = await readCircle(db, eventId, values.id);
+        const saved = await readCircle(db, eventId, input.id);
         if (!saved) return c.json(INVALID, 400);
-        if (!isSame(saved, c.req.valid("json"))) {
+        if (!isSame(saved, input)) {
           return c.json({ error: "このサークルは、別の内容で登録済みです" }, 409);
         }
-        return c.json({ id: values.id }, 201);
+        return c.json({ id: input.id }, 201);
       })
       .get("/:eventId/circles/:circleId", async (c) => {
         const circleId = z.uuid().safeParse(c.req.param("circleId"));

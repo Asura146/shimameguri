@@ -1,4 +1,6 @@
 import type { MetadataRoute } from "next";
+import { SHARE_PATH } from "@/features/import/shared";
+import { IMAGE_TYPES } from "@/server/image-rules";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -12,6 +14,13 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#eceef0",
     theme_color: "#eceef0",
+    // Android の共有メニューに出す。受け取るのは Service Worker(src/sw/index.ts)。
+    share_target: {
+      action: SHARE_PATH,
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { title: "title", text: "text", url: "url", files: [{ name: "images", accept: [...IMAGE_TYPES] }] },
+    },
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

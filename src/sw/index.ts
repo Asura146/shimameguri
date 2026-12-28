@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // 端末側で動く Service Worker。`npm run build` の最後に public/sw.js へまとめる。
 import { NavigationRoute, Route, Serwist, type PrecacheEntry } from "serwist";
+import { saveShared, SHARE_PATH, SHARED_PAGE } from "@/features/import/shared";
 import { parseSavedPath, SAVED_PAGE } from "@/features/offline/saved-path";
 import { openData, openPage, TIMEOUT } from "./open-page";
 
@@ -32,6 +33,21 @@ serwist.routes.get("GET")?.unshift(
     ({ request, url, sameOrigin }) =>
       sameOrigin && request.headers.get("RSC") === "1" && parseSavedPath(url.pathname) !== null,
     ({ request }) => openData(() => fetch(request), TIMEOUT),
+  ),
+);
+
+// Android の共有で受け取ったものを端末に置き、取り込みの画面を開く。置けなくても、手で入れられるように画面は開く。
+serwist.registerRoute(
+  new Route(
+    ({ url, sameOrigin }) => sameOrigin && url.pathname === SHARE_PATH,
+    async ({ request, url }) => {
+      await request
+        .formData()
+        .then((form) => saveShared(form))
+        .catch(() => {});
+      return Response.redirect(new URL(SHARED_PAGE, url).href, 303);
+    },
+    "POST",
   ),
 );
 

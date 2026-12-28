@@ -21,6 +21,29 @@ export function Thumbnail({
   /** 開いた画面の下に置くボタン。 */
   actions?: ReactNode;
 }) {
+  return (
+    <ZoomDialog
+      alt={alt}
+      small={<EventImage eventId={eventId} imageId={imageId} size="thumb" alt="" className={cn("size-16 rounded-lg", className)} />}
+      large={(size) => <EventImage eventId={eventId} imageId={imageId} size="full" alt={alt} className={size} />}
+      actions={actions}
+    />
+  );
+}
+
+/** 押すと画面いっぱいに開く画像の枠。まだ送っていない画像にも使う。 */
+export function ZoomDialog({
+  alt,
+  small,
+  large,
+  actions,
+}: {
+  alt: string;
+  small: ReactNode;
+  /** 開いたときの画像。渡された大きさで出す。 */
+  large: (className: string) => ReactNode;
+  actions?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   // 画面を離れても状態は残るので、「戻る」で離れたときに閉じておく。
@@ -38,7 +61,7 @@ export function Thumbnail({
         aria-label={`${alt}を拡大`}
         className="shrink-0 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <EventImage eventId={eventId} imageId={imageId} size="thumb" alt="" className={cn("size-16 rounded-lg", className)} />
+        {small}
       </DialogTrigger>
       <FullScreenDialogContent>
         <div className="flex items-center justify-between gap-4 px-4">
@@ -52,13 +75,7 @@ export function Thumbnail({
         </div>
         {/* 拡大すると幅が画面の2.5倍になり、指でずらして読める。 */}
         <div className="flex min-h-0 flex-1 overflow-auto">
-          <EventImage
-            eventId={eventId}
-            imageId={imageId}
-            size="full"
-            alt={alt}
-            className={cn("m-auto object-contain", zoomed ? "h-auto w-[250%] max-w-none" : "size-full")}
-          />
+          {large(cn("m-auto object-contain", zoomed ? "h-auto w-[250%] max-w-none" : "size-full"))}
         </div>
         {actions && <div className="flex flex-col gap-2 p-4">{actions}</div>}
       </FullScreenDialogContent>

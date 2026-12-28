@@ -6,6 +6,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -14,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { IMAGE_TYPES } from "../image-rules";
+import { IMPORT_ROUTES, IMPORT_STATUSES, type ImportedPost } from "../import-rules";
 import { ITEM_KINDS, PRIORITIES, PURCHASE_SOURCES, PURCHASE_STATUSES } from "../item-rules";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -384,4 +386,35 @@ export const purchases = pgTable(
       sql`(${table.source} = 'planned' and ${table.itemId} is not null) or (${table.source} = 'impulse' and ${table.itemId} is null and ${table.eventId} is not null and ${table.place} is not null and ${table.paidAmount} is not null)`,
     ),
   ],
+);
+
+// --- お品書きの取り込み ---
+
+/**
+ * 取り込んだポスト。確定するまでは下書きで、サークルや頒布物には何も書かない。
+ * スペース番号と開催日は、読むたびに本文から読み取る。取り込んだ後にイベントの開催日を直しても、合うようにする。
+ */
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    /** 端末が決める。送り直しても、同じ下書きが2つできないようにする。 */
+    id: uuid().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** 貼り付けられたままの、ポストの URL と本文。どちらも空なら、画像だけの取り込み。 */
+    inputUrl: text().notNull(),
+    inputText: text().notNull(),
+    /** 何で読み取ったか。いまは、アプリ内のルール(パーサ)だけ。 */
+    route: text({ enum: IMPORT_ROUTES }).notNull().default("parser"),
+    output: jsonb("output_json").$type<ImportedPost>().notNull(),
+    status: text({ enum: IMPORT_STATUSES }).notNull().default("draft"),
+    /** 確定して保存したサークル。 */
+    circleId: uuid().references(() => circles.id, { onDelete: "set null" }),
+    createdAt,
+  },
+  (table) => [index().on(table.eventId, table.userId), index().on(table.userId), index().on(table.circleId)],
 );

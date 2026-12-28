@@ -9,8 +9,10 @@ import { eventDays, eventMembers, events, eventTemplates, exhibits, maps } from 
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
 import { removeEventImages, sweepImages } from "./image-store";
 import { imageRoutes } from "./images";
+import { importRoutes } from "./imports";
 import { impulseRoutes } from "./impulses";
 import { mapRoutes } from "./maps";
+import type { fetchPost } from "./oembed";
 import { purchaseRoutes } from "./purchases";
 import { INVALID, validJson } from "./valid-json";
 
@@ -77,7 +79,11 @@ async function templateExists(db: Database, id: string) {
   return (await db.$count(eventTemplates, eq(eventTemplates.id, id))) > 0;
 }
 
-export function eventRoutes(getDb: () => Database, imageDir: () => string | undefined) {
+export function eventRoutes(
+  getDb: () => Database,
+  imageDir: () => string | undefined,
+  readPost: typeof fetchPost,
+) {
   /**
    * イベントのメンバーだけを通す。`/:eventId` 以下の API には必ずこれを付ける。
    * ほかの人のイベントと、無いイベントは見分けられないようにする。
@@ -253,7 +259,8 @@ export function eventRoutes(getDb: () => Database, imageDir: () => string | unde
     .route("/", purchaseRoutes(getDb))
     .route("/", impulseRoutes(getDb))
     .route("/", imageRoutes(getDb, imageDir))
-    .route("/", mapRoutes(getDb));
+    .route("/", mapRoutes(getDb))
+    .route("/", importRoutes(getDb, readPost));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

@@ -48,6 +48,9 @@ export function CircleList({
       <Link href={`/events/${event.id}/circles/new`} className={buttonVariants()}>
         サークルを登録する
       </Link>
+      <Link href={`/events/${event.id}/import`} className={buttonVariants({ variant: "outline" })}>
+        お品書きから取り込む
+      </Link>
       {inDays.length === 0 ? (
         <p>{day && event.days.length > 1 ? `${day.label}のサークルは、まだありません。` : "まだサークルがありません。"}</p>
       ) : (

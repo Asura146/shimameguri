@@ -35,6 +35,8 @@ for (const [url, name] of Object.entries(PAGES)) {
 }
 for (const file of await files("public")) {
   const url = `/${path.relative("public", file).split(path.sep).join("/")}`;
+  // 通信できるときにしか使わない、マップの登録用のもの。
+  if (url.startsWith("/pdfjs/")) continue;
   precache.push({ url, revision: hash(await read(file)) });
 }
 for (const file of await files(".next/static")) {

@@ -9,5 +9,6 @@ deploy
 .data
 *.tsbuildinfo
 public/sw.js
+public/pdfjs
 # standalone は .env をイメージに写してしまうので、必ず除く
 **/.env*

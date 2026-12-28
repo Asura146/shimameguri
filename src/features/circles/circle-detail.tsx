@@ -9,6 +9,7 @@ import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { MenuImages } from "@/features/images/menu-images";
 import { Thumbnail } from "@/features/images/thumbnail";
 import { ImpulseRow } from "@/features/impulse/impulse-list";
+import { PinLinks } from "@/features/maps/pin-links";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircle } from "@/features/offline/use-records";
 import { PurchaseRow } from "@/features/purchases/purchase-row";
@@ -30,7 +31,7 @@ export function CirclePage() {
   );
 }
 
-function Detail({ event, circle, purchases, impulses, reload }: CircleView & { reload: () => void }) {
+function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView & { reload: () => void }) {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -91,6 +92,7 @@ function Detail({ event, circle, purchases, impulses, reload }: CircleView & { r
                 </span>
                 {exhibit.visitOrder !== null && <span>巡回順: {exhibit.visitOrder}</span>}
                 {exhibit.memo && <p className="break-words whitespace-pre-wrap">{exhibit.memo}</p>}
+                <PinLinks event={event} exhibit={exhibit} maps={maps} />
                 <MenuImages
                   eventId={event.id}
                   exhibitId={exhibit.id}

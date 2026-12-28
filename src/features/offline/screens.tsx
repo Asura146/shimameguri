@@ -1,8 +1,8 @@
 import { type ReactNode, Suspense } from "react";
-import { BackLink } from "@/components/back-link";
 import { CirclePage } from "@/features/circles/circle-detail";
 import { EventBackLink } from "@/features/circles/circle-editor";
 import { EventHome } from "@/features/events/event-home";
+import { EventHomeBackLink } from "@/features/groups/event-back-link";
 import { ImpulsePage, TodayBackLink } from "@/features/impulse/impulse-page";
 import { MapPage } from "@/features/maps/map-page";
 import { PurchaseListPage } from "@/features/purchases/purchase-list";
@@ -21,7 +21,7 @@ function Screen({ back, title, children }: { back: ReactNode; title?: string; ch
 }
 
 export const EventScreen = () => (
-  <Screen back={<BackLink href="/">イベント一覧</BackLink>}>
+  <Screen back={<EventHomeBackLink />}>
     <EventHome />
   </Screen>
 );

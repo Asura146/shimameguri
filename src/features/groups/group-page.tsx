@@ -16,6 +16,7 @@ import { useLoad } from "@/features/events/use-load";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/purchases/labels";
 import { cn } from "@/lib/utils";
 import { type GroupDetail, type GroupEntry, type GroupMember, loadGroup } from "./api";
+import { useRememberGroup } from "./event-back-link";
 import { mergeEntries, type Spot } from "./merge";
 
 export function GroupBackLink() {
@@ -26,6 +27,7 @@ export function GroupBackLink() {
 export function GroupPage() {
   const { groupId } = useParams<{ groupId: string }>();
   const { state, retry } = useLoad(loadGroup, groupId);
+  useRememberGroup(groupId);
   if (state.status !== "ready") {
     return <LoadStatus status={state.status} retry={retry} target="グループ" />;
   }

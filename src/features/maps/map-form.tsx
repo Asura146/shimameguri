@@ -11,6 +11,7 @@ import { loadCircle, loadCircles } from "@/features/circles/api";
 import { type EventDetail, loadEvent } from "@/features/events/api";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus } from "@/features/events/load-status";
+import { useShowDay } from "@/features/events/selected-day";
 import { discardLoaded, useLoad } from "@/features/events/use-load";
 import { uploadImage } from "@/features/images/api";
 import { PickButton } from "@/features/images/pick-button";
@@ -63,6 +64,7 @@ type Picked = { file: File; name: string; mapId: string; imageIds: string[] };
 
 function MapForm({ event }: { event: EventDetail }) {
   const labelId = useId();
+  const showDay = useShowDay(event);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [opening, setOpening] = useState(false);
   // 送り始めたら、続きから送り直せるよう、内容を変えられなくする。
@@ -140,6 +142,7 @@ function MapForm({ event }: { event: EventDetail }) {
       setError(failure);
       return;
     }
+    showDay(input.dayId);
     leave(`/events/${event.id}/map?page=${picked.imageIds[0]}`);
   };
 

@@ -8,13 +8,20 @@ type Wanted = { imageId: string; size: ImageSize };
 /**
  * 圏外でも見られるようにする画像。
  * お品書きの原寸は大きいので、頒布物を登録した配置の分だけにする。一覧に出すアイコンは全部入れる。
+ * 会場マップは会場で必ず使うので、容量や電波が足りないときのために最初に入れる。
  */
-export function imagesToSave({ exhibits, purchases, impulses }: Pick<LoadedEvent, "exhibits" | "purchases" | "impulses">): Wanted[] {
+export function imagesToSave({
+  exhibits,
+  purchases,
+  impulses,
+  maps,
+}: Pick<LoadedEvent, "exhibits" | "purchases" | "impulses" | "maps">): Wanted[] {
   const buying = new Set(purchases.map(({ item }) => item.exhibitId));
   const both = (imageId: string | null | undefined): Wanted[] =>
     imageId ? IMAGE_SIZES.map((size) => ({ imageId, size })) : [];
   const icons = new Set(exhibits.flatMap(({ circle }) => circle.iconImageId ?? []));
   return [
+    ...maps.flatMap(({ pages }) => pages.map(({ imageId }) => ({ imageId, size: "full" as const }))),
     ...exhibits.filter(({ id }) => buying.has(id)).flatMap(({ menuImageIds }) => (menuImageIds ?? []).flatMap(both)),
     ...purchases.flatMap(({ item }) => both(item.imageId)),
     ...[...icons].map((imageId) => ({ imageId, size: "thumb" as const })),

@@ -81,6 +81,8 @@ export default function VenueMapView({
       // 前の下限が残っていると、それより小さい倍率を計算できない。
       map.options.minZoom = ZOOM_MIN;
       const whole = map.getBoundsZoom(bounds);
+      // 向きを変えて全体の倍率が上がったときは、動きを付けずにすぐ合わせる。
+      if (map.getZoom() < whole) map.setZoom(whole, { animate: false });
       map.setMinZoom(whole);
       map.setMaxZoom(Math.max(whole + 1, 1));
       return whole;

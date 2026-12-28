@@ -8,6 +8,7 @@ const pinApi = api.events[":eventId"].pins[":pageId"][":exhibitId"];
 export type VenueMap = InferResponseType<typeof mapsApi.$get, 200>[number];
 export type MapPage = VenueMap["pages"][number];
 export type Position = InferRequestType<typeof pinApi.$put>["json"];
+type UpdateInput = InferRequestType<(typeof mapsApi)[":mapId"]["$put"]>["json"];
 type CreateInput = InferRequestType<typeof mapsApi.$post>["json"];
 
 /** イベントのマップをすべて読む。イベントが見つからなければ null。 */
@@ -22,6 +23,9 @@ export async function loadMaps(eventId: string): Promise<VenueMap[] | null> {
 /** ページの画像は、このあと uploadImage(kind は map)で送る。 */
 export const createMap = (eventId: string, json: CreateInput) =>
   save("マップ", () => mapsApi.$post({ param: { eventId }, json }));
+
+export const updateMap = (eventId: string, mapId: string, json: UpdateInput) =>
+  save("マップ", () => mapsApi[":mapId"].$put({ param: { eventId, mapId }, json }));
 
 export const deleteMap = (eventId: string, mapId: string) =>
   remove("マップ", () => mapsApi[":mapId"].$delete({ param: { eventId, mapId } }));

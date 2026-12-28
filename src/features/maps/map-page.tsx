@@ -380,7 +380,7 @@ function Legend({ colorBy, change }: { colorBy: ColorBy; change: (colorBy: Color
   );
 }
 
-/** 登録したマップの一覧と削除。 */
+/** 登録したマップの一覧。編集と削除ができる。 */
 function MapList({ event, maps, reload }: { event: EventDetail; maps: VenueMap[]; reload: () => void }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -402,7 +402,16 @@ function MapList({ event, maps, reload }: { event: EventDetail; maps: VenueMap[]
         {maps.map(({ id, name, dayId, pageCount, pages }) => (
           <li key={id}>
             <Card className="gap-2 px-4">
-              <p className="font-bold break-words">{name}</p>
+              <div className="flex items-start justify-between gap-4">
+                <p className="min-w-0 font-bold break-words">{name}</p>
+                <Link
+                  href={`/events/${event.id}/map/${id}`}
+                  aria-label={`${name}を編集`}
+                  className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2.5")}
+                >
+                  編集
+                </Link>
+              </div>
               <p className="text-sm">
                 {event.days.length > 1 && `${event.days.find((day) => day.id === dayId)?.label ?? "全日共通"}・`}
                 {pageCount}ページ

@@ -38,6 +38,26 @@ function NewMapForm({ eventId }: { eventId: string }) {
   return <MapForm event={state.data} />;
 }
 
+/** 登録と編集で同じ入力欄。 */
+export function NameField(props: { defaultValue: string; disabled?: boolean }) {
+  return <TextField {...props} label="名前" name="name" maxLength={MAP_NAME_MAX} autoComplete="off" required />;
+}
+
+/** 1日だけのイベントでは出さない。 */
+export function DayField({ event, defaultValue, ...select }: { event: EventDetail; defaultValue: string | null; disabled?: boolean; hint?: string }) {
+  if (event.days.length === 1) return null;
+  return (
+    <SelectField {...select} label="開催日" name="dayId" defaultValue={defaultValue ?? ""}>
+      <NativeSelectOption value="">全日共通</NativeSelectOption>
+      {event.days.map(({ id, label, date }) => (
+        <NativeSelectOption key={id} value={id}>
+          {label} {formatDate(date)}
+        </NativeSelectOption>
+      ))}
+    </SelectField>
+  );
+}
+
 /** 選んだ PDF。ID は、送り直しても同じマップになるよう、選んだときに決める。 */
 type Picked = { file: File; name: string; mapId: string; imageIds: string[] };
 
@@ -142,27 +162,9 @@ function MapForm({ event }: { event: EventDetail }) {
       </div>
       {picked && (
         // PDF を選び直したら、名前もそのファイルのものに替える。
-        <TextField
-          key={picked.mapId}
-          label="名前"
-          name="name"
-          defaultValue={picked.name}
-          maxLength={MAP_NAME_MAX}
-          autoComplete="off"
-          required
-          disabled={started !== null}
-        />
+        <NameField key={picked.mapId} defaultValue={picked.name} disabled={started !== null} />
       )}
-      {event.days.length > 1 && (
-        <SelectField label="開催日" name="dayId" defaultValue="" disabled={started !== null}>
-          <NativeSelectOption value="">全日共通</NativeSelectOption>
-          {event.days.map(({ id, label, date }) => (
-            <NativeSelectOption key={id} value={id}>
-              {label} {formatDate(date)}
-            </NativeSelectOption>
-          ))}
-        </SelectField>
-      )}
+      <DayField event={event} defaultValue={null} disabled={started !== null} />
       <FieldError>{error}</FieldError>
       <SubmitButton disabled={sending || opening || !picked}>
         {progress || (started ? "続きから登録する" : "登録する")}

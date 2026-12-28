@@ -167,7 +167,9 @@ function Maps({
           ? "保存しています…"
           : placing
             ? `「${nameOf(placing)}」の位置を押してください`
-            : "マップを押すと、そこにピンを置けます"}
+            : selected
+              ? "マップを押すと、ピンの選択を解除します"
+              : "マップを押すと、そこにピンを置けます"}
       </p>
       {placing && (
         <Button variant="outline" onClick={clear}>
@@ -187,13 +189,39 @@ function Maps({
           look: lookOf(exhibitId),
           selected: exhibitId === (selected?.id ?? placingId),
         }))}
+        balloon={
+          selected
+            ? {
+                pinId: selected.id,
+                content: (
+                  <SelectedPin
+                    event={event}
+                    exhibit={selected}
+                    purchases={purchases.filter(({ item }) => item.exhibitId === selected.id)}
+                    disabled={sending}
+                    onMove={() => {
+                      clear();
+                      setPlacingId(selected.id);
+                    }}
+                    onRemove={() => void change(selected.id, null)}
+                  />
+                ),
+              }
+            : null
+        }
         point={point}
         focus={focused ? { x: focused.x, y: focused.y } : null}
         onTap={(at) => {
           if (placing) {
-            void change(placing.id, at);
+            if (at) void change(placing.id, at);
             return;
           }
+          // 吹き出しを閉じるつもりで押したときに、ピンを置く操作を始めない。
+          if (selected) {
+            clear();
+            return;
+          }
+          if (!at) return;
           clear();
           setPoint(at);
         }}
@@ -203,19 +231,6 @@ function Maps({
         }}
       />
       <FieldError>{error}</FieldError>
-      {selected && (
-        <SelectedPin
-          event={event}
-          exhibit={selected}
-          purchases={purchases.filter(({ item }) => item.exhibitId === selected.id)}
-          disabled={sending}
-          onMove={() => {
-            clear();
-            setPlacingId(selected.id);
-          }}
-          onRemove={() => void change(selected.id, null)}
-        />
-      )}
       {point && (
         <ChooseExhibit
           event={event}
@@ -232,7 +247,7 @@ function Maps({
   );
 }
 
-/** 選んだピンのサークル。 */
+/** 選んだピンのサークル。吹き出しの中に出す。Leaflet の CSS が a と p の見た目を決めているので、! で上書きする。 */
 function SelectedPin({
   event,
   exhibit,
@@ -250,16 +265,16 @@ function SelectedPin({
 }) {
   const day = event.days.length > 1 ? event.days.find(({ id }) => id === exhibit.dayId) : undefined;
   return (
-    <Card role="region" aria-label="選んだピン" className="gap-2 px-4">
+    <div role="region" aria-label="選んだピン" className="flex flex-col gap-2 text-base text-foreground">
       <div>
         {day && <span className="text-sm">{day.label}</span>}
-        <p className="text-2xl font-bold break-words">
+        <p className="m-0! text-xl font-bold break-words">
           <SpaceText {...exhibit} />
         </p>
-        <p className="font-bold break-words">{exhibit.circle.name}</p>
+        <p className="m-0! font-bold break-words">{exhibit.circle.name}</p>
       </div>
       {purchases.length > 0 && (
-        <ul aria-label="頒布物">
+        <ul aria-label="頒布物" className="text-sm">
           {purchases.map(({ id, item, status, priority }) => (
             <li key={id} className="break-words">
               {item.title}({STATUS_LABELS[status]}・{PRIORITY_LABELS[priority]})
@@ -267,18 +282,21 @@ function SelectedPin({
           ))}
         </ul>
       )}
-      <Link href={`/events/${event.id}/circles/${exhibit.circle.id}`} className={buttonVariants()}>
+      <Link
+        href={`/events/${event.id}/circles/${exhibit.circle.id}`}
+        className={cn(buttonVariants(), "text-primary-foreground!")}
+      >
         サークルを開く
       </Link>
-      <div className="grid grid-cols-2 gap-3">
-        <Button variant="outline" disabled={disabled} onClick={onMove}>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" disabled={disabled} onClick={onMove} className="px-1 text-sm">
           位置を変える
         </Button>
-        <Button variant="outline" disabled={disabled} onClick={onRemove}>
+        <Button variant="outline" disabled={disabled} onClick={onRemove} className="px-1 text-sm">
           ピンを外す
         </Button>
       </div>
-    </Card>
+    </div>
   );
 }
 

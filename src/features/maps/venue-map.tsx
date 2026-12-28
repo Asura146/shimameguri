@@ -2,7 +2,8 @@
 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { imageUrl } from "@/features/images/api";
 import { useSavedImage } from "@/features/images/event-image";
 import type { MapPage, Position } from "./api";
@@ -14,6 +15,10 @@ export type ShownPin = Position & { id: string; label: string; look: PinLook; se
 const PIN_SIZE = 36;
 /** 倍率は2の累乗で、0 が画像の原寸。大きな画像をスマホに収めると -4 くらいになる。 */
 const ZOOM_MIN = -10;
+/** マップの端からはみ出して動かせる量(縦横に対する割合)。 */
+const BOUNDS_PAD = 0.05;
+/** 吹き出しの中身の幅。狭いスマホでも、右上の拡大ボタンと重ならずに収まる大きさ。 */
+const BALLOON_WIDTH = 216;
 
 const pinIcon = (className: string, mark: string) =>
   L.divIcon({
@@ -32,6 +37,7 @@ export default function VenueMapView({
   page,
   label,
   pins,
+  balloon,
   point,
   focus,
   onTap,
@@ -41,11 +47,14 @@ export default function VenueMapView({
   page: MapPage;
   label: string;
   pins: ShownPin[];
+  /** 選んだピンから出す吹き出し。 */
+  balloon: { pinId: string; content: ReactNode } | null;
   /** これからピンを置く位置。 */
   point: Position | null;
   /** 開いたときに真ん中に出す位置。無ければ全体を出す。 */
   focus: Position | null;
-  onTap: (at: Position) => void;
+  /** at は、マップの外の余白を押したら null。 */
+  onTap: (at: Position | null) => void;
   onPin: (exhibitId: string) => void;
 }) {
   const { imageId, width, height } = page;
@@ -56,6 +65,12 @@ export default function VenueMapView({
   const saved = useSavedImage(imageId, "full");
   const [failed, setFailed] = useState(false);
 
+  // 吹き出しの中身は React で描き、Leaflet にはこの入れ物を渡す。
+  const [balloonBox] = useState(() => document.createElement("div"));
+  const balloonPin = pins.find(({ id }) => id === balloon?.pinId);
+  const balloonX = balloonPin?.x;
+  const balloonY = balloonPin?.y;
+
   const tap = useEffectEvent(onTap);
   const pressPin = useEffectEvent(onPin);
   const firstFocus = useEffectEvent(() => focus);
@@ -65,6 +80,8 @@ export default function VenueMapView({
     // 画像の1画素を1とし、上を 0、下を -height とする座標を使う。
     const bounds = L.latLngBounds([-height, 0], [0, width]);
     const map = L.map(box.current, {
+      // 吹き出しは、選んだピンに合わせて React のほうで開け閉めする。
+      closePopupOnClick: false,
       crs: L.CRS.Simple,
       attributionControl: false,
       zoomControl: false,
@@ -73,7 +90,7 @@ export default function VenueMapView({
       minZoom: ZOOM_MIN,
       zoomSnap: 0,
       zoomDelta: 0.7,
-      maxBounds: bounds.pad(0.3),
+      maxBounds: bounds.pad(BOUNDS_PAD),
     });
     L.control.zoom({ position: "topright", zoomInTitle: "拡大", zoomOutTitle: "縮小" }).addTo(map);
     /** 全体が入る大きさより小さくはできないようにする。その倍率を返す。 */
@@ -81,7 +98,7 @@ export default function VenueMapView({
       // 前の下限が残っていると、それより小さい倍率を計算できない。
       map.options.minZoom = ZOOM_MIN;
       const whole = map.getBoundsZoom(bounds);
-      // 向きを変えて全体の倍率が上がったときは、動きを付けずにすぐ合わせる。
+      // 向きを変えて全体の倍率が上がったとき、動きを付けると、吹き出しの位置合わせと重なってずれる。
       if (map.getZoom() < whole) map.setZoom(whole, { animate: false });
       map.setMinZoom(whole);
       map.setMaxZoom(Math.max(whole + 1, 1));
@@ -95,8 +112,7 @@ export default function VenueMapView({
     map.on("resize", limitZoom);
     map.on("click", ({ latlng }) => {
       const at = { x: latlng.lng / width, y: -latlng.lat / height };
-      // マップの外の余白を押したときは、何もしない。
-      if (at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1) tap(at);
+      tap(at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1 ? at : null);
     });
     mapRef.current = map;
     return () => {
@@ -146,6 +162,63 @@ export default function VenueMapView({
     };
   }, [pins, point, width, height]);
 
+  const balloonOpen = balloonPin !== undefined;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !balloonOpen) return;
+    // 吹き出しを全部見せるためにマップがずれるので、閉じたら元の位置に戻す。自分で動かしていたら、そのままにする。
+    const center = map.getCenter();
+    let moved = false;
+    const onMove = () => {
+      moved = true;
+    };
+    map.on("dragstart zoomstart", onMove);
+    // 端のピンでも全部見えるところまで動かせるよう、開いている間は動かせる範囲を決めない。
+    map.setMaxBounds();
+    return () => {
+      // 画面を離れたときは、マップが先に片付いている。
+      if (mapRef.current !== map) return;
+      map.off("dragstart zoomstart", onMove);
+      map.setMaxBounds(L.latLngBounds([-height, 0], [0, width]).pad(BOUNDS_PAD));
+      if (!moved) map.panTo(center);
+    };
+  }, [balloonOpen, width, height]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || balloonX === undefined || balloonY === undefined) return;
+    const heightMax = () => map.getSize().y - 80;
+    const popup = L.popup({
+      className: "[&_.leaflet-popup-content]:m-3! [&_.leaflet-popup-content-wrapper]:rounded-xl!",
+      minWidth: BALLOON_WIDTH,
+      maxWidth: BALLOON_WIDTH,
+      maxHeight: heightMax(),
+      offset: [0, -12],
+      autoPanPaddingTopLeft: [12, 12],
+      // 右は、拡大ボタンの分を空ける。
+      autoPanPaddingBottomRight: [60, 12],
+      closeButton: false,
+      closeOnEscapeKey: false,
+    })
+      .setLatLng([-balloonY * height, balloonX * width])
+      .setContent(balloonBox)
+      .openOn(map);
+    // 中身の高さが変わったら、ピンの上に出し直す。
+    const resized = new ResizeObserver(() => popup.update());
+    resized.observe(balloonBox);
+    // スマホの向きを変えたときも、全部見える位置に出し直す。
+    const refit = () => {
+      popup.options.maxHeight = heightMax();
+      popup.update();
+    };
+    map.on("resize", refit);
+    return () => {
+      resized.disconnect();
+      map.off("resize", refit);
+      popup.remove();
+    };
+  }, [balloonBox, balloonX, balloonY, width, height]);
+
   return (
     <div className="flex flex-col gap-2">
       {/* isolate は、Leaflet の部品が開催日の切り替えやダイアログの上に出ないようにするため。 */}
@@ -155,6 +228,7 @@ export default function VenueMapView({
         aria-label={label}
         className="isolate h-[55svh] min-h-72 rounded-xl border bg-card! font-sans! [&_.leaflet-bar_a]:flex! [&_.leaflet-bar_a]:size-11! [&_.leaflet-bar_a]:items-center [&_.leaflet-bar_a]:justify-center"
       />
+      {balloon && balloonPin && createPortal(balloon.content, balloonBox)}
       {failed && <p role="alert">マップの画像を読めません。電波のあるところで開き直してください。</p>}
     </div>
   );

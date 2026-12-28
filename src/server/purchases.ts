@@ -9,14 +9,19 @@ import { ITEM_KINDS, ITEM_TITLE_MAX, PRICE_MAX, PRIORITIES, PURCHASE_STATUSES, Q
 import { resolveRecord } from "./record-rules";
 import { INVALID, validJson } from "./valid-json";
 
-const itemValues = z.object({
-  /** どの配置(開催日)の頒布物か。 */
-  exhibitId: z.uuid(),
+/** 頒布物と、買う数量・優先度。お品書きの取り込みでも使う。 */
+export const itemFields = {
   title: z.string().trim().min(1).max(ITEM_TITLE_MAX),
   kind: z.enum(ITEM_KINDS),
   price: z.int().min(0).max(PRICE_MAX).nullable(),
   qty: z.int().min(1).max(QTY_MAX),
   priority: z.enum(PRIORITIES),
+};
+
+const itemValues = z.object({
+  /** どの配置(開催日)の頒布物か。 */
+  exhibitId: z.uuid(),
+  ...itemFields,
 });
 
 /** id と version の使い方はイベントと同じ。購入の ID も画面が決める。 */

@@ -2,6 +2,7 @@ import { readCurrentUser } from "@/features/auth/current-user";
 import type { CircleView, LoadedEvent } from "@/features/circles/api";
 import type { EventSummary } from "@/features/events/api";
 import { today } from "@/features/events/format";
+import { clearShared } from "@/features/import/shared";
 import { db, type SavedEvent } from "./db";
 import { applyImpulses, applyPhotos } from "./impulses";
 import { applyRecords } from "./records";
@@ -84,6 +85,7 @@ export async function forgetUser(userId: string) {
   await db.impulses.where({ userId }).delete();
   await db.photos.where({ userId }).delete();
   await db.images.where({ userId }).delete();
+  await clearShared();
 }
 
 /** 以下は、圏外で API の代わりに読むもの。保存していなければ null を返す。 */

@@ -3,6 +3,7 @@ import { OfflineStatus } from "@/components/offline-status";
 import { buttonVariants } from "@/components/ui/button";
 import { AccountBar } from "@/features/auth/account-bar";
 import { EventList } from "@/features/events/event-list";
+import { GroupList } from "@/features/groups/group-list";
 
 export default function Home() {
   return (
@@ -14,6 +15,7 @@ export default function Home() {
         <Link href="/events/new" className={buttonVariants()}>
           イベントを作る
         </Link>
+        <GroupList />
         <div className="mt-auto text-sm">
           <OfflineStatus />
         </div>

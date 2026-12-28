@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   pgTable,
@@ -159,7 +160,7 @@ export const eventMembers = pgTable(
 
 /**
  * 画像。中身は IMAGE_STORAGE_DIR に置き、見てよいかどうかはイベントのメンバーかどうかで決める。
- * サークルのアイコン、お品書き、頒布物、突発購入のどれか1つから使う。中身は書き換えず、替えるときは新しく作る。
+ * サークルのアイコン、お品書き、頒布物、突発購入、会場マップのページのどれか1つから使う。中身は書き換えず、替えるときは新しく作る。
  */
 export const images = pgTable(
   "images",
@@ -249,6 +250,61 @@ export const menuImages = pgTable(
       .references(() => exhibits.id, { onDelete: "cascade" }),
   },
   (table) => [index().on(table.exhibitId)],
+);
+
+// --- 会場マップ ---
+
+/** 会場マップ。1つの PDF が1件になる。PDF は残さず、端末で画像にしたページだけを持つ。 */
+export const maps = pgTable(
+  "maps",
+  {
+    /** 端末が決める。送り直しても、同じマップが2つできないようにする。 */
+    id: uuid().primaryKey(),
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** null は全日共通。配置と同じく、マップがある開催日は消せない。 */
+    dayId: uuid().references(() => eventDays.id),
+    name: text().notNull(),
+    /** PDF のページ数。ページの画像は1枚ずつ届くので、途中で止まるとこれより少なくなる。 */
+    pageCount: integer().notNull(),
+    createdAt,
+  },
+  (table) => [index().on(table.eventId), index().on(table.dayId)],
+);
+
+export const mapPages = pgTable(
+  "map_pages",
+  {
+    imageId: uuid()
+      .primaryKey()
+      .references(() => images.id, { onDelete: "cascade" }),
+    mapId: uuid()
+      .notNull()
+      .references(() => maps.id, { onDelete: "cascade" }),
+    pageNo: integer().notNull(),
+    /** 画像の縦横。通信なしでも、画像を読む前に表示の枠を決められる。 */
+    width: integer().notNull(),
+    height: integer().notNull(),
+  },
+  (table) => [uniqueIndex().on(table.mapId, table.pageNo)],
+);
+
+/** 配置の位置を示すピン。1つの配置に、ページごとに1本まで。 */
+export const pins = pgTable(
+  "pins",
+  {
+    pageId: uuid()
+      .notNull()
+      .references(() => mapPages.imageId, { onDelete: "cascade" }),
+    exhibitId: uuid()
+      .notNull()
+      .references(() => exhibits.id, { onDelete: "cascade" }),
+    /** ページの左上を 0、右下を 1 とした位置。表示する大きさに左右されない。 */
+    x: doublePrecision().notNull(),
+    y: doublePrecision().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.pageId, table.exhibitId] }), index().on(table.exhibitId)],
 );
 
 // --- 頒布物と購入 ---

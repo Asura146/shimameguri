@@ -2,13 +2,14 @@ import { formatSpace, parseSpace, type Space } from "./space";
 
 export type PostTemplate = { spacePattern: string | null; hallLabels: string[]; hasAbSide: boolean };
 export type PostEvent = { name: string; /** 開催日(2026-12-30 の形) */ dates: string[]; template: PostTemplate };
-export type Post = { text: string };
+export type Post = { text: string; /** 投稿者の表示名 */ authorName?: string };
 
 export type FoundSpace = {
   /** event.dates のどれか。決められなければ null。 */
   date: string | null;
   /** 読み取れなかった hall・block・side は ""。 */
   space: Space;
+  from: "text" | "authorName";
   /** 要確認の理由。空なら確定。 */
   reasons: string[];
 };
@@ -189,7 +190,7 @@ function mentionedEvents(t: string, event: PostEvent): { label: string; same: bo
 // ---- まとめ ----
 
 /**
- * ポストの本文から、スペース番号と開催日を読み取る。
+ * ポストの本文から、スペース番号と開催日を読み取る。本文に場所が無ければ表示名から補う。
  * 間違って拾うことを、拾えないことより避ける。形がそろわないものには理由を付ける。
  */
 export function parsePost(post: Post, event: PostEvent): ParsedPost {
@@ -204,13 +205,17 @@ export function parsePost(post: Post, event: PostEvent): ParsedPost {
   const mentions = mentionedEvents(text, event);
   const otherEvent = mentions.some(({ same }) => same) ? undefined : mentions[0]?.label;
 
-  const read = (t: string, marks: DayMark[]): FoundSpace[] => {
+  const read = (t: string, marks: DayMark[], from: FoundSpace["from"]): FoundSpace[] => {
     if (!template.spacePattern) return [];
     const places = findPlaces(t, areas);
     const days = chooseDays(t, places, marks);
     const found = places.map(({ start, space, oneDigit }, i): FoundSpace => {
-      const { conflict } = days[i];
-      let { date } = days[i];
+      let { date, conflict } = days[i];
+      if (from === "authorName" && !conflict && textDates.length) {
+        // 表示名に日が無ければ本文の日を使い、両方にあれば合うかを確かめる。
+        if (!date && textDates.length === 1) date = textDates[0];
+        else if (date && !textDates.includes(date)) [date, conflict] = [null, true];
+      }
       if (!date && !conflict && dates.length === 1) date = dates[0];
 
       const reasons: string[] = [];
@@ -227,7 +232,7 @@ export function parsePost(post: Post, event: PostEvent): ParsedPost {
       const near = mentionedEvents(t.slice(t.lastIndexOf("\n", start - 1) + 1, start), event).at(-1);
       const other = near ? (near.same ? undefined : near.label) : otherEvent;
       if (other) reasons.push(`別の回(${other})の表記`);
-      return { date, space, reasons };
+      return { date, space, from, reasons };
     });
     const seen = new Set<string>();
     return found.filter((item) => {
@@ -236,8 +241,18 @@ export function parsePost(post: Post, event: PostEvent): ParsedPost {
     });
   };
 
+  let spaces = read(text, textMarks, "text");
+  if (!spaces.length && post.authorName) {
+    const name = normalizePost(post.authorName);
+    // 表示名は今のものが返るので、回数がポストと同じときだけ使う。
+    const [inName, inText] = [eventNumbers(name), eventNumbers(text)];
+    if (inName.length && inName.every((n) => inText.includes(n))) {
+      spaces = read(name, findDayMarks(name, dates, areas), "authorName");
+    }
+  }
+
   return {
-    spaces: read(text, textMarks),
+    spaces,
     dates: textDates,
     warnings: otherEvent ? [`別の回(${otherEvent})のポストかもしれません`] : [],
   };

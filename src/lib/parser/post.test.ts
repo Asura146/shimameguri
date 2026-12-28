@@ -10,10 +10,10 @@ const [D1, D2, D3] = ["2026-12-29", "2026-12-30", "2026-12-31"]; // 火・水・
 const C109: PostEvent = { name: "C109", dates: [D1, D2, D3], template: COMIKE };
 const ONE_DAY: PostEvent = { ...C109, dates: [D3] };
 
-const spacesOf = (text: string, event = C109) => parsePost({ text }, event).spaces;
+const spacesOf = (text: string, event = C109, authorName?: string) => parsePost({ text, authorName }, event).spaces;
 /** [開催日, 場所] の並び。要確認なら理由も付ける。 */
-const brief = (text: string, event = C109) =>
-  spacesOf(text, event).map(({ date, space, reasons }) => [date, formatSpace(space), ...reasons]);
+const brief = (text: string, event = C109, authorName?: string) =>
+  spacesOf(text, event, authorName).map(({ date, space, reasons }) => [date, formatSpace(space), ...reasons]);
 
 type Row = [date: string | null, hall: string, block: string, number: number, side: string, sure: boolean];
 
@@ -158,6 +158,29 @@ describe("別の回の警告", () => {
     const event = { ...C109, name: "冬コミ" };
     expect(warningsOf("夏コミ 2日目 東ア-01a", event)).toEqual(["別の回(夏コミ)のポストかもしれません"]);
     expect(warningsOf("冬コミ 2日目 東ア-01a", event)).toEqual([]);
+  });
+});
+
+describe("表示名から補う", () => {
+  const NAME = "しま@C109 2日目東ア01a";
+
+  test("本文に場所が無く、回数が同じなら使う", () => {
+    expect(spacesOf("C109の新刊です", C109, NAME)).toEqual([
+      { date: D2, space: { hall: "東", block: "ア", number: 1, side: "a" }, from: "authorName", reasons: [] },
+    ]);
+  });
+
+  test.each(["新刊です", "C108の新刊です"])("回数が無いか違えば使わない: %s", (text) => {
+    expect(spacesOf(text, C109, NAME)).toEqual([]);
+  });
+
+  test("本文に場所があれば使わない", () => {
+    expect(brief("C109 1日目 西あ-12b", C109, NAME)).toEqual([[D1, "西あ-12b"]]);
+  });
+
+  test("日は本文と合わせて決める", () => {
+    expect(brief("C109 2日目に出ます", C109, "しま@C109東ア01a")).toEqual([[D2, "東ア-01a"]]);
+    expect(brief("C109 1日目に出ます", C109, NAME)).toEqual([[null, "東ア-01a", "日付が食い違う"]]);
   });
 });
 

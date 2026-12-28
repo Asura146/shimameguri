@@ -7,7 +7,7 @@ import { formatSpace } from "./space";
 const PATTERN = /'コミケ', '([^']+)'/.exec(readFileSync("drizzle/0003_event_templates.sql", "utf8"))![1];
 const COMIKE = { spacePattern: PATTERN, hallLabels: ["東", "西", "南"], hasAbSide: true };
 const [D1, D2, D3] = ["2026-12-29", "2026-12-30", "2026-12-31"]; // 火・水・木
-const C109: PostEvent = { dates: [D1, D2, D3], template: COMIKE };
+const C109: PostEvent = { name: "C109", dates: [D1, D2, D3], template: COMIKE };
 const ONE_DAY: PostEvent = { ...C109, dates: [D3] };
 
 const spacesOf = (text: string, event = C109) => parsePost({ text }, event).spaces;
@@ -39,6 +39,7 @@ describe("試作と同じ結果になる", () => {
     ["2日目く 27-ab", [[D2, "", "く", 27, "ab", false]]],
     ["2日目 西1ホール09b", [[D2, "西1", "", 9, "b", false]]],
     ["12/30（火） 南1 o-02a", [[null, "南1", "o", 2, "a", false]]],
+    ["【C108 2日目 西1 め13a】", [[D2, "西1", "め", 13, "a", false]]],
     ["西へ20人で移動", []],
     ["新刊はA4で32P 500円", []],
     ["東のア 10冊完売", []],
@@ -58,6 +59,7 @@ describe("要確認の理由", () => {
     ["2日目 西1ホール09b", ["ブロックがない"]],
     ["東ア-01a", ["開催日がない"]],
     ["12/30(火) 東ア-01a", ["日付が食い違う"]],
+    ["C108 2日目 東ア-01a", ["別の回(C108)の表記"]],
   ])("%s", (text, reasons) => {
     expect(spacesOf(text).map((found) => found.reasons)).toEqual([reasons]);
   });
@@ -129,13 +131,39 @@ describe("開催日の振り分け", () => {
   });
 
   test("場所が無くても、書かれている開催日を返す", () => {
-    expect(parsePost({ text: "2日目に参加します" }, C109)).toEqual({ spaces: [], dates: [D2] });
+    expect(parsePost({ text: "2日目に参加します" }, C109)).toEqual({ spaces: [], dates: [D2], warnings: [] });
+  });
+});
+
+describe("別の回の警告", () => {
+  const warningsOf = (text: string, event = C109) => parsePost({ text }, event).warnings;
+
+  test("別の回だけが書かれていれば警告し、場所も要確認にする", () => {
+    expect(warningsOf("コミックマーケット108 お品書き\n2日目 東ア-01a")).toEqual(["別の回(C108)のポストかもしれません"]);
+    expect(brief("コミケ108 お品書き\n2日目 東ア-01a")).toEqual([[D2, "東ア-01a", "別の回(C108)の表記"]]);
+  });
+
+  test("この回も書かれていれば警告しない", () => {
+    const text = "C109 2日目 東ア-01a\n既刊はC108の本です";
+    expect(warningsOf(text)).toEqual([]);
+    expect(brief(text)).toEqual([[D2, "東ア-01a"]]);
+  });
+
+  test("ブロック C の場所を、回数と間違えない", () => {
+    expect(warningsOf("2日目 南1 C12a")).toEqual([]);
+    expect(brief("2日目 南1 C12a")).toEqual([[D2, "南1 C-12a"]]);
+  });
+
+  test("イベント名に回数が無ければ、夏コミ・冬コミで比べる", () => {
+    const event = { ...C109, name: "冬コミ" };
+    expect(warningsOf("夏コミ 2日目 東ア-01a", event)).toEqual(["別の回(夏コミ)のポストかもしれません"]);
+    expect(warningsOf("冬コミ 2日目 東ア-01a", event)).toEqual([]);
   });
 });
 
 test("書式の無いテンプレートでは、場所を拾わない", () => {
   const template = { spacePattern: null, hallLabels: [], hasAbSide: false };
-  expect(parsePost({ text: "2日目 東ア-01a" }, { ...C109, template })).toEqual({ spaces: [], dates: [D2] });
+  expect(parsePost({ text: "2日目 東ア-01a" }, { ...C109, template })).toEqual({ spaces: [], dates: [D2], warnings: [] });
 });
 
 test("同じ場所が2度書かれていても、1つにまとめる", () => {

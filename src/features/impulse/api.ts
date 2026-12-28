@@ -12,7 +12,7 @@ type UpdateInput = InferRequestType<typeof impulseApi.$put>["json"];
 /** イベントの突発購入をすべて読む。イベントが見つからなければ null。 */
 export async function loadImpulses(eventId: string): Promise<Impulse[] | null> {
   const res = await impulsesApi.$get({ param: { eventId } });
-  // メンバーかどうかの確認が返す 404 は、型には出てこない。
+  // 開いてよいかの確認が返す 404 は、型には出てこない。
   if ((res.status as number) === 404) return null;
   if (!res.ok) throw new Error("突発購入を読めない");
   return res.json();

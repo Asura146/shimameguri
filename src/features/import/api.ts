@@ -43,7 +43,7 @@ export const deleteDraft = (eventId: string, importId: string) =>
 /** 確定していない下書き。イベントが見つからなければ null。 */
 export async function loadDrafts(eventId: string): Promise<DraftSummary[] | null> {
   const res = await importsApi.$get({ param: { eventId } });
-  // メンバーかどうかの確認が返す 404 は、型には出てこない。
+  // 開いてよいかの確認が返す 404 は、型には出てこない。
   if ((res.status as number) === 404) return null;
   if (!res.ok) throw new Error("下書きを読めない");
   return res.json();

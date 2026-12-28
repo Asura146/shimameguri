@@ -215,6 +215,8 @@ test("前の版で保存した、突発購入の無い内容も読める", async
   const { event, exhibits, purchases } = loaded();
   await db.events.put({ ...me, savedAt: 0, data: { event, exhibits, purchases } as LoadedEvent });
   expect((await readSavedCircles("e1"))!.impulses).toEqual([]);
+  // 共有ができる前は、開けるのは持ち主だけだった。
+  expect((await readSavedCircles("e1"))!.event).toMatchObject({ role: "owner", shared: null });
   await addImpulse(me, snack);
   await sendWaitingImpulses("u1", acceptImpulse());
   expect((await readSavedCircles("e1"))!.impulses).toHaveLength(1);

@@ -1,12 +1,15 @@
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
-import type { UserEnv } from "./auth";
+import type { EventEnv, UserEnv } from "./auth";
 import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
 import type { Database } from "./db";
-import { eventDays, eventMembers, events, eventTemplates, exhibits, maps } from "./db/schema";
+import { eventDays, eventMembers, events, eventTemplates, exhibits, groupMembers, groups, maps, users } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
+import { eventRole } from "./event-access";
+import { canEdit } from "./group-rules";
 import { removeEventImages, sweepImages } from "./image-store";
 import { imageRoutes } from "./images";
 import { importRoutes } from "./imports";
@@ -75,6 +78,32 @@ class Conflict extends Error {}
 /** サークルか会場マップを登録してある開催日を外そうとした。 */
 class DayInUse extends Error {}
 
+/** 共有されたイベントの持ち主と、共有されているグループ。myEvent は、取り込む先になる自分のイベント。 */
+async function readShared(db: Database, eventId: string, userId: string) {
+  const [owner] = await db
+    .select({ name: users.name })
+    .from(events)
+    .innerJoin(users, eq(users.id, events.ownerId))
+    .where(eq(events.id, eventId));
+  const me = alias(groupMembers, "me");
+  const rows = await db
+    .select({ id: groups.id, name: groups.name, eventId: events.id, eventName: events.name })
+    .from(groupMembers)
+    .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+    .innerJoin(me, and(eq(me.groupId, groups.id), eq(me.userId, userId)))
+    .leftJoin(events, eq(events.id, me.eventId))
+    .where(eq(groupMembers.eventId, eventId))
+    .orderBy(asc(groups.createdAt), asc(groups.id));
+  return {
+    owner: owner?.name ?? "",
+    groups: rows.map(({ id, name, eventId, eventName }) => ({
+      id,
+      name,
+      myEvent: eventId ? { id: eventId, name: eventName ?? "" } : null,
+    })),
+  };
+}
+
 async function templateExists(db: Database, id: string) {
   return (await db.$count(eventTemplates, eq(eventTemplates.id, id))) > 0;
 }
@@ -85,18 +114,16 @@ export function eventRoutes(
   readPost: typeof fetchPost,
 ) {
   /**
-   * イベントのメンバーだけを通す。`/:eventId` 以下の API には必ずこれを付ける。
-   * ほかの人のイベントと、無いイベントは見分けられないようにする。
+   * イベントの持ち主と、グループで共有された人だけを通す。`/:eventId` 以下の API には必ずこれを付ける。
+   * 開けないイベントと、無いイベントは見分けられないようにする。
+   * 共有された人には、読むことだけを許す。後から足した API も、ここで守られる。
    */
-  const requireMember = createMiddleware<UserEnv>(async (c, next) => {
+  const requireAccess = createMiddleware<EventEnv>(async (c, next) => {
     const eventId = z.uuid().safeParse(c.req.param("eventId"));
-    const isMember =
-      eventId.success &&
-      (await getDb().$count(
-        eventMembers,
-        and(eq(eventMembers.eventId, eventId.data), eq(eventMembers.userId, c.get("user").id)),
-      )) > 0;
-    if (!isMember) return c.json({ error: "イベントが見つかりません" }, 404);
+    const role = eventId.success ? await eventRole(getDb(), eventId.data, c.get("user").id) : null;
+    if (!role) return c.json({ error: "イベントが見つかりません" }, 404);
+    if (c.req.method !== "GET" && !canEdit(role)) return c.json({ error: "ほかの人のイベントは変更できません" }, 403);
+    c.set("role", role);
     await next();
   });
 
@@ -106,9 +133,9 @@ export function eventRoutes(
     if (c.req.method === "DELETE" && c.res.ok) await sweepImages(getDb(), imageDir(), c.req.param("eventId") ?? "");
   });
 
-  return new Hono<UserEnv>()
-    .use("/:eventId", requireMember)
-    .use("/:eventId/*", requireMember)
+  return new Hono<EventEnv>()
+    .use("/:eventId", requireAccess)
+    .use("/:eventId/*", requireAccess)
     .use("/:eventId/*", sweepAfterDelete)
     .get("/", async (c) => {
       const db = getDb();
@@ -116,7 +143,7 @@ export function eventRoutes(
         .select({ id: events.id, name: events.name, venue: events.venue })
         .from(events)
         .innerJoin(eventMembers, eq(eventMembers.eventId, events.id))
-        .where(eq(eventMembers.userId, c.get("user").id));
+        .where(and(eq(eventMembers.userId, c.get("user").id), eq(eventMembers.role, "owner")));
       const days = await db
         .select({ eventId: eventDays.eventId, date: eventDays.date })
         .from(eventDays)
@@ -188,7 +215,18 @@ export function eventRoutes(
       // 確かめた直後に消されたとき。
       if (!event) return c.json({ error: "イベントが見つかりません" }, 404);
       const days = await db.select(dayColumns).from(eventDays).where(eq(eventDays.eventId, eventId));
-      return c.json({ ...event, days: withLabels(days) });
+      const role = c.get("role");
+      const isMine = canEdit(role);
+      // 予算とメモは持ち主だけのものなので、共有された人には見せない。
+      return c.json({
+        ...event,
+        budget: isMine ? event.budget : null,
+        memo: isMine ? event.memo : "",
+        role,
+        /** ほかの人のイベントを開いているときだけ入る。 */
+        shared: isMine ? null : await readShared(db, eventId, c.get("user").id),
+        days: withLabels(days.map((day) => ({ ...day, budget: isMine ? day.budget : null }))),
+      });
     })
     .put("/:eventId", validJson(updateInput), async (c) => {
       const db = getDb();

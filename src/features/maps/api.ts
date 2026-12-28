@@ -14,7 +14,7 @@ type CreateInput = InferRequestType<typeof mapsApi.$post>["json"];
 /** イベントのマップをすべて読む。イベントが見つからなければ null。 */
 export async function loadMaps(eventId: string): Promise<VenueMap[] | null> {
   const res = await mapsApi.$get({ param: { eventId } });
-  // メンバーかどうかの確認が返す 404 は、型には出てこない。
+  // 開いてよいかの確認が返す 404 は、型には出てこない。
   if ((res.status as number) === 404) return null;
   if (!res.ok) throw new Error("マップを読めない");
   return res.json();

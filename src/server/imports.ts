@@ -103,7 +103,7 @@ async function mergeCircle(
   }
 }
 
-/** お品書きの取り込み。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
+/** お品書きの取り込み。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function importRoutes(getDb: () => Database, readPost: typeof fetchPost) {
   /** 下書きは、取り込んだ人だけに見せる。 */
   const isMine = (eventId: string, userId: string, id: string) =>

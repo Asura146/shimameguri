@@ -88,6 +88,8 @@ describe("作成と表示", () => {
       memo: "",
       budget: 50000,
       version: 1,
+      role: "owner",
+      shared: null,
       template: {
         id: templateId,
         name: "コミケ",

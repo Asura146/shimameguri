@@ -3,12 +3,15 @@ import { createMiddleware } from "hono/factory";
 import { type Auth, getAuth, type UserEnv } from "./auth";
 import { type Database, getDb } from "./db";
 import { eventRoutes, eventTemplateRoutes } from "./events";
+import { fetchPost } from "./oembed";
 
 export function createApp(
   auth: () => Auth,
   db: () => Database,
   /** 画像の保存先。決めていなければ、画像だけが使えない。 */
   imageDir: () => string | undefined = () => process.env.IMAGE_STORAGE_DIR || undefined,
+  /** X からポストを読む。テストで差し替える。 */
+  readPost: typeof fetchPost = fetchPost,
 ) {
   const requireUser = createMiddleware<UserEnv>(async (c, next) => {
     const session = await auth().api.getSession({ headers: c.req.raw.headers });
@@ -37,7 +40,7 @@ export function createApp(
         return c.json({ id, name, email });
       })
       .route("/event-templates", eventTemplateRoutes(db))
-      .route("/events", eventRoutes(db, imageDir))
+      .route("/events", eventRoutes(db, imageDir, readPost))
   );
 }
 

@@ -15,6 +15,7 @@ import { useSelectedDay } from "@/features/events/selected-day";
 import { ImpulseList } from "@/features/impulse/impulse-list";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
+import { canEdit } from "@/server/group-rules";
 import { PURCHASE_STATUSES } from "@/server/item-rules";
 import type { Purchase } from "./api";
 import { STATUS_LABELS } from "./labels";
@@ -53,7 +54,7 @@ function List({ event, exhibits, purchases, impulses }: LoadedEvent) {
       <div className="grid grid-cols-2 gap-3">
         <SelectField label="並び順" value={sort} onChange={(change) => setSort(change.target.value as SortKey)}>
           <NativeSelectOption value="space">スペース順</NativeSelectOption>
-          <NativeSelectOption value="visit">巡回順</NativeSelectOption>
+          {canEdit(event.role) && <NativeSelectOption value="visit">巡回順</NativeSelectOption>}
           <NativeSelectOption value="priority">優先度順</NativeSelectOption>
         </SelectField>
         <SelectField label="購入状況" value={status} onChange={(change) => setStatus(change.target.value as typeof status)}>
@@ -96,7 +97,7 @@ function List({ event, exhibits, purchases, impulses }: LoadedEvent) {
                     <ul>
                       {rows.map((purchase) => (
                         <li key={purchase.id} className="border-t py-3">
-                          <PurchaseRow eventId={event.id} circleId={exhibit.circle.id} purchase={purchase} />
+                          <PurchaseRow eventId={event.id} circleId={exhibit.circle.id} purchase={purchase} editable={canEdit(event.role)} />
                         </li>
                       ))}
                     </ul>

@@ -14,6 +14,7 @@ import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircle } from "@/features/offline/use-records";
 import { PurchaseRow } from "@/features/purchases/purchase-row";
 import { cn } from "@/lib/utils";
+import { canEdit } from "@/server/group-rules";
 import type { CircleView } from "./api";
 import { SpaceText } from "./space-text";
 
@@ -32,6 +33,7 @@ export function CirclePage() {
 }
 
 function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView & { reload: () => void }) {
+  const editable = canEdit(event.role);
   return (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -46,12 +48,14 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
           )}
           <h1 className="min-w-0 text-2xl font-bold break-words">{circle.name}</h1>
         </div>
-        <Link
-          href={`/events/${event.id}/circles/${circle.id}/edit`}
-          className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}
-        >
-          編集
-        </Link>
+        {editable && (
+          <Link
+            href={`/events/${event.id}/circles/${circle.id}/edit`}
+            className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}
+          >
+            編集
+          </Link>
+        )}
       </div>
       {circle.authors.length > 0 && (
         <ul aria-label="著者">
@@ -98,13 +102,19 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
                   exhibitId={exhibit.id}
                   imageIds={exhibit.menuImageIds}
                   circleName={circle.name}
+                  editable={editable}
                   reload={reload}
                 />
                 {rows.length > 0 && (
                   <ul aria-label="頒布物" className="mt-2 flex flex-col">
                     {rows.map((purchase) => (
                       <li key={purchase.id} className="border-t py-3">
-                        <PurchaseRow eventId={event.id} circleId={circle.id} purchase={purchase} />
+                        <PurchaseRow
+                          eventId={event.id}
+                          circleId={circle.id}
+                          purchase={purchase}
+                          editable={editable}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -116,6 +126,7 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
                         <ImpulseRow
                           eventId={event.id}
                           impulse={impulse}
+                          editable={editable}
                           detail={["突発購入", purchases.find(({ item }) => item.id === impulse.itemId)?.item.title]
                             .filter(Boolean)
                             .join("・")}
@@ -124,12 +135,14 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
                     ))}
                   </ul>
                 )}
-                <Link
-                  href={`/events/${event.id}/circles/${circle.id}/items/new?exhibit=${exhibit.id}`}
-                  className={cn(buttonVariants({ variant: "outline" }), "mt-2")}
-                >
-                  頒布物を追加
-                </Link>
+                {editable && (
+                  <Link
+                    href={`/events/${event.id}/circles/${circle.id}/items/new?exhibit=${exhibit.id}`}
+                    className={cn(buttonVariants({ variant: "outline" }), "mt-2")}
+                  >
+                    頒布物を追加
+                  </Link>
+                )}
               </Card>
             </li>
           );

@@ -13,6 +13,7 @@ import { useSelectedDay } from "@/features/events/selected-day";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
 import { cn } from "@/lib/utils";
+import { canEdit } from "@/server/group-rules";
 import { groupToBuy } from "./to-buy";
 import { TodayRow } from "./today-row";
 
@@ -45,9 +46,11 @@ function List({ event, exhibits, purchases }: LoadedEvent) {
         </p>
       </SyncStatus>
       <div className="grid grid-cols-2 gap-3">
-        <Link href={`/events/${event.id}/impulse`} className={cn(buttonVariants({ variant: "outline" }))}>
-          突発購入を記録
-        </Link>
+        {canEdit(event.role) && (
+          <Link href={`/events/${event.id}/impulse`} className={cn(buttonVariants({ variant: "outline" }))}>
+            突発購入を記録
+          </Link>
+        )}
         <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }))}>
           マップ
         </Link>
@@ -75,7 +78,7 @@ function List({ event, exhibits, purchases }: LoadedEvent) {
                     <ul>
                       {rows.map((purchase) => (
                         <li key={purchase.id} className="border-t py-3">
-                          <TodayRow eventId={event.id} purchase={purchase} onRecord={() => keep(purchase.id)} />
+                          <TodayRow eventId={event.id} purchase={purchase} editable={canEdit(event.role)} onRecord={() => keep(purchase.id)} />
                         </li>
                       ))}
                     </ul>

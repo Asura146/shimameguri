@@ -14,10 +14,13 @@ import { useRecord } from "@/features/purchases/use-record";
 export function TodayRow({
   eventId,
   purchase,
+  editable,
   onRecord,
 }: {
   eventId: string;
   purchase: Purchase;
+  /** 記録できるか。 */
+  editable: boolean;
   /** 記録を始めるときに呼ぶ。 */
   onRecord: () => void;
 }) {
@@ -41,7 +44,7 @@ export function TodayRow({
           </p>
         </div>
       </div>
-      {status === "planned" ? (
+      {!editable ? null : status === "planned" ? (
         <div className="grid grid-cols-2 gap-3">
           <Button aria-label={`${item.title}を購入済にする`} disabled={recording} onClick={() => change("bought")} size="lg">
             {STATUS_LABELS.bought}

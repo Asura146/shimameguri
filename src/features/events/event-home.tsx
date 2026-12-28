@@ -11,6 +11,7 @@ import { DownloadCard } from "@/features/offline/download-card";
 import { useCircles } from "@/features/offline/use-records";
 import { Totals } from "@/features/purchases/totals";
 import { cn } from "@/lib/utils";
+import { canEdit } from "@/server/group-rules";
 import type { EventDetail } from "./api";
 import { DaySwitch } from "./day-switch";
 import { useEventParams } from "./event-params";
@@ -25,29 +26,44 @@ export function EventHome() {
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
   const { event, exhibits, purchases, impulses } = state.data;
+  const editable = canEdit(event.role);
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
       <div className="flex items-start justify-between gap-4">
         <h1 className="min-w-0 text-2xl font-bold break-words">{event.name}</h1>
-        <Link href={`/events/${event.id}/edit`} className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}>
-          編集
-        </Link>
+        {editable && (
+          <Link href={`/events/${event.id}/edit`} className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-1.5")}>
+            編集
+          </Link>
+        )}
       </div>
+      {event.shared && (
+        <div>
+          <p className="text-sm break-words">{event.shared.owner}さんのイベントです。見ることだけができます。</p>
+          {event.shared.groups.map(({ id, name }) => (
+            <Link key={id} href={`/groups/${id}`} className={cn(buttonVariants({ variant: "link", size: "inline" }), "max-w-full")}>
+              <span className="truncate">グループ「{name}」へ</span>
+            </Link>
+          ))}
+        </div>
+      )}
       <DaySwitch event={event} />
       <Totals event={event} exhibits={exhibits} purchases={purchases} impulses={impulses} />
       <div className="grid grid-cols-2 gap-3">
-        <Link href={`/events/${event.id}/today`} className={cn(buttonVariants({ variant: "outline" }))}>
-          当日リスト
-        </Link>
+        {editable && (
+          <Link href={`/events/${event.id}/today`} className={cn(buttonVariants({ variant: "outline" }))}>
+            当日リスト
+          </Link>
+        )}
         <Link href={`/events/${event.id}/purchases`} className={cn(buttonVariants({ variant: "outline" }))}>
           購入リスト
         </Link>
-        <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }), "col-span-2")}>
+        <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }), editable && "col-span-2")}>
           マップ
         </Link>
       </div>
-      <DownloadCard eventId={event.id} />
+      {editable && <DownloadCard eventId={event.id} />}
       <EventInfo event={event} />
       <h2 className="text-xl font-bold">サークル</h2>
       <CircleList
@@ -64,11 +80,12 @@ export function EventHome() {
 /** 予算や会場。サークルの一覧がすぐ見えるよう、ふだんは閉じておく。 */
 function EventInfo({ event }: { event: EventDetail }) {
   const day = useSelectedDay(event);
+  const isMine = canEdit(event.role);
   return (
     <Card className="gap-0 py-0">
       <Collapsible>
         <CollapsibleTrigger className="group flex min-h-12 w-full items-center justify-between rounded-xl px-4 font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
-          予算・会場など
+          {isMine ? "予算・会場など" : "開催日・会場など"}
           <ChevronDownIcon
             aria-hidden
             className="size-5 text-muted-foreground transition-transform group-data-panel-open:rotate-180"
@@ -76,8 +93,8 @@ function EventInfo({ event }: { event: EventDetail }) {
         </CollapsibleTrigger>
         <CollapsibleContent render={<dl />} className="flex flex-col gap-4 px-4 pt-1 pb-4">
           {/* 1日だけのイベントでは切り替えが無いので、両方の予算を出す。 */}
-          {(!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} />}
-          {day && <Item title={`${day.label}の予算`} value={formatYen(day.budget)} />}
+          {isMine && (!day || event.days.length === 1) && <Item title="イベント全体の予算" value={formatYen(event.budget)} />}
+          {isMine && day && <Item title={`${day.label}の予算`} value={formatYen(day.budget)} />}
           <Item title="開催日" value={formatDates(event.days.map(({ date }) => date))} />
           {event.venue && <Item title="会場" value={event.venue} />}
           <Item title="テンプレート" value={event.template.name} />

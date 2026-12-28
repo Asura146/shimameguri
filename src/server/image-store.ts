@@ -4,7 +4,7 @@ import path from "node:path";
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import sharp from "sharp";
 import type { Database } from "./db";
-import { circles, images, items, menuImages, purchases } from "./db/schema";
+import { circles, images, items, mapPages, menuImages, purchases } from "./db/schema";
 import {
   IMAGE_EDGE_MAX,
   IMAGE_PIXELS_MAX,
@@ -15,7 +15,8 @@ import {
   THUMB_EDGE,
 } from "./image-rules";
 
-export type StoredImage = { type: ImageType } & Record<ImageSize, Buffer>;
+/** width と height は full の大きさ。 */
+export type StoredImage = { type: ImageType; width: number; height: number } & Record<ImageSize, Buffer>;
 
 /** イベントごとにフォルダを分ける。ID は必ず UUID だと確かめてから渡す。 */
 const eventDir = (dir: string, eventId: string) => path.join(/* turbopackIgnore: true */ dir, eventId);
@@ -44,12 +45,12 @@ export async function convertImage(input: Buffer, kind: ImageKind): Promise<Stor
       type = "image/webp";
       image.webp({ quality: 92 });
     } else return null;
-    const full = await image.toBuffer();
+    const { data: full, info } = await image.toBuffer({ resolveWithObject: true });
     const thumb = await sharp(full, { limitInputPixels: IMAGE_PIXELS_MAX })
       .resize({ width: THUMB_EDGE, height: THUMB_EDGE, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 78 })
       .toBuffer();
-    return { type, full, thumb };
+    return { type, width: info.width, height: info.height, full, thumb };
   } catch {
     return null;
   }
@@ -104,6 +105,7 @@ export async function sweepImages(db: Database, dir: string | undefined, eventId
       and(
         eq(images.eventId, eventId),
         notInArray(images.id, db.select({ id: menuImages.imageId }).from(menuImages)),
+        notInArray(images.id, db.select({ id: mapPages.imageId }).from(mapPages)),
         // not in は、相手に null が1つでもあると何にも当てはまらなくなるので、必ず除く。
         ...[circles.iconImageId, items.imageId, purchases.imageId].map((column) =>
           notInArray(images.id, db.select({ id: column }).from(column.table).where(isNotNull(column))),

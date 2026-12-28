@@ -326,3 +326,77 @@ describe("ほかの人のイベント", () => {
     expect((await send(stranger, "GET", `${mine.path}/images/${imageId}/full`)).status).toBe(404);
   });
 });
+
+describe("取り込み", () => {
+  const copy = (circleId: string, itemIds: string[], user = friend, to = theirs, from = mine) =>
+    send(user, "POST", `${to.path}/copies`, { fromEventId: from.id, circleId, itemIds });
+
+  test("選んだ頒布物と画像を、自分のイベントの同じ日に写す。何度送っても増えない", async () => {
+    await join();
+    const circle = await addCircle(owner, mine, "しま屋", { days: [0, 1] });
+    const wanted = await addItem(owner, mine, circle.exhibitIds[1], "新刊");
+    await addItem(owner, mine, circle.exhibitIds[1], "いらない");
+    await buy(owner, mine, wanted.purchaseId);
+    await addImage(owner, mine, "icon", circle.id);
+    await addImage(owner, mine, "menu", circle.exhibitIds[0]);
+    await addImage(owner, mine, "item", wanted.id);
+
+    const res = await copy(circle.id, [wanted.id]);
+    expect(res.status).toBe(200);
+    const { id, ...counts } = await res.json();
+    expect(counts).toEqual({ items: 1, skippedDays: 0, skippedImages: 0 });
+    const copied = await read(friend, `${theirs.path}/circles/${id}`);
+    expect(copied).toMatchObject({ name: "しま屋", iconImageId: expect.any(String) });
+    expect(copied.exhibits.map((row: { dayId: string; spaceRaw: string; memo: string; menuImageIds: string[] }) => [row.dayId, row.spaceRaw, row.memo, row.menuImageIds.length])).toEqual([
+      [theirs.dayIds[0], "東ア01a", "", 1],
+      [theirs.dayIds[1], "東ア01a", "", 0],
+    ]);
+    const rows = await read(friend, `${theirs.path}/purchases`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ assigneeId: friend.id, qty: 1, priority: "want", status: "planned", paidAmount: null, item: { title: "新刊", price: 500 } });
+
+    expect(await (await copy(circle.id, [wanted.id])).json()).toEqual({ id, items: 0, skippedDays: 0, skippedImages: 0 });
+    expect(await read(friend, `${theirs.path}/circles`)).toHaveLength(2);
+    expect(await readdir(path.join(dir, theirs.id))).toHaveLength(6);
+
+    // 元が消えても、写したものは残る。
+    await send(owner, "DELETE", mine.path);
+    expect((await send(friend, "GET", `${theirs.path}/images/${copied.iconImageId}/thumb`)).status).toBe(200);
+  });
+
+  test("X の ID か名前が同じサークルがあれば、そこに足りないものだけを足す", async () => {
+    await join();
+    const source = await addCircle(owner, mine, "しま屋@新刊あり", { xHandle: "Shima_ya", days: [0, 1] });
+    const [first, second] = [await addItem(owner, mine, source.exhibitIds[0], "新刊"), await addItem(owner, mine, source.exhibitIds[1], "既刊")];
+    const known = await addCircle(friend, theirs, "しま屋", { xHandle: "shima_ya" });
+    await addItem(friend, theirs, known.exhibitIds[0], "新刊");
+    expect(await (await copy(source.id, [first.id, second.id])).json()).toMatchObject({ id: known.id, items: 1 });
+    const { exhibits, name } = await read(friend, `${theirs.path}/circles/${known.id}`);
+    expect(name).toBe("しま屋");
+    // 自分のメモは変わらない。
+    expect(exhibits.map(({ memo }: { memo: string }) => memo)).toEqual(["差し入れ", ""]);
+  });
+
+  test("自分のイベントに無い日の分は写さず、1日も合わなければ断る", async () => {
+    const short = await createEvent(friend, [DAYS[1]]);
+    const apart = await createEvent(friend, ["2027-08-14"]);
+    await join(friend, short);
+    const { id } = await addCircle(owner, mine, "しま屋", { days: [0, 1] });
+    expect(await (await copy(id, [], friend, short)).json()).toMatchObject({ skippedDays: 1 });
+    expect((await copy(id, [], friend, apart)).status).toBe(422);
+    expect(await read(friend, `${apart.path}/circles`)).toEqual([]);
+  });
+
+  test("見られないイベントからも、ほかの人のイベントへも写せない", async () => {
+    const { id } = await addCircle(owner, mine, "しま屋");
+    expect((await copy(id, [])).status).toBe(404);
+    await join();
+    expect((await copy(id, [], owner, theirs)).status).toBe(403);
+    expect((await copy(id, [], friend, theirs, theirs)).status).toBe(400);
+    // 見られるイベントを通して、別のイベントのサークルや頒布物を写すこともできない。
+    const secret = await addCircle(stranger, other, "秘密");
+    const secretItem = await addItem(stranger, other, secret.exhibitIds[0], "秘密の本");
+    expect((await copy(secret.id, [])).status).toBe(404);
+    expect(await (await copy(id, [secretItem.id])).json()).toMatchObject({ items: 0 });
+  });
+});

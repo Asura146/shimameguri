@@ -5,6 +5,7 @@ import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 import type { EventEnv, UserEnv } from "./auth";
 import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
+import { copyRoutes } from "./copies";
 import type { Database } from "./db";
 import { eventDays, eventMembers, events, eventTemplates, exhibits, groupMembers, groups, maps, users } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
@@ -298,7 +299,8 @@ export function eventRoutes(
     .route("/", impulseRoutes(getDb))
     .route("/", imageRoutes(getDb, imageDir))
     .route("/", mapRoutes(getDb))
-    .route("/", importRoutes(getDb, readPost));
+    .route("/", importRoutes(getDb, readPost))
+    .route("/", copyRoutes(getDb, imageDir));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

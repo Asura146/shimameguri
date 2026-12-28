@@ -14,6 +14,8 @@ export type Invite = InferResponseType<typeof groupApi.invites.$get, 200>[number
 export type InvitePreview = InferResponseType<typeof api.invites.preview.$post, 200>;
 type CreateInput = InferRequestType<typeof api.groups.$post>["json"];
 type InviteInput = InferRequestType<typeof groupApi.invites.$post>["json"];
+type CopyInput = InferRequestType<(typeof api.events)[":eventId"]["copies"]["$post"]>["json"];
+type Copied = InferResponseType<(typeof api.events)[":eventId"]["copies"]["$post"], 200>;
 
 export async function loadGroups(): Promise<GroupSummary[]> {
   const res = await api.groups.$get();
@@ -72,3 +74,13 @@ export async function loadInvite(token: string) {
 
 export const acceptInvite = (token: string, eventId: string) =>
   save("グループ", () => api.invites.accept.$post({ json: { token, eventId } }));
+
+/** グループの人のサークルを、自分のイベントに取り込む。 */
+export async function copyCircle(
+  eventId: string,
+  json: CopyInput,
+): Promise<Copied | Extract<SaveResult, { error: string }>> {
+  const result = await save("取り込み", () => api.events[":eventId"].copies.$post({ param: { eventId }, json }));
+  // 成功したときの応答には、取り込んだ数なども入っている。
+  return "error" in result ? result : (result as Copied);
+}

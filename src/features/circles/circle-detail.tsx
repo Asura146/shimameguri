@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { useEventParams } from "@/features/events/event-params";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
+import { CopyCircle } from "@/features/groups/copy-circle";
 import { MenuImages } from "@/features/images/menu-images";
 import { Thumbnail } from "@/features/images/thumbnail";
 import { ImpulseRow } from "@/features/impulse/impulse-list";
@@ -148,6 +149,7 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
           );
         })}
       </ul>
+      {event.shared && <CopyCircle event={event} circleId={circle.id} purchases={purchases} />}
     </>
   );
 }

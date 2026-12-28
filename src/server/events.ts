@@ -5,11 +5,12 @@ import * as z from "zod";
 import type { UserEnv } from "./auth";
 import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
 import type { Database } from "./db";
-import { eventDays, eventMembers, events, eventTemplates, exhibits } from "./db/schema";
+import { eventDays, eventMembers, events, eventTemplates, exhibits, maps } from "./db/schema";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
 import { removeEventImages, sweepImages } from "./image-store";
 import { imageRoutes } from "./images";
 import { impulseRoutes } from "./impulses";
+import { mapRoutes } from "./maps";
 import { purchaseRoutes } from "./purchases";
 import { INVALID, validJson } from "./valid-json";
 
@@ -69,7 +70,7 @@ async function isSaved(db: Database, { id, days, ...values }: z.infer<typeof cre
 
 /** 画面を開いた後に、イベントが変わっていた。 */
 class Conflict extends Error {}
-/** サークルを登録してある開催日を外そうとした。 */
+/** サークルか会場マップを登録してある開催日を外そうとした。 */
 class DayInUse extends Error {}
 
 async function templateExists(db: Database, id: string) {
@@ -211,7 +212,13 @@ export function eventRoutes(getDb: () => Database, imageDir: () => string | unde
             .innerJoin(eventDays, eq(eventDays.id, exhibits.dayId))
             .where(removed)
             .limit(1);
-          if (inUse.length > 0) throw new DayInUse();
+          const mapInUse = await tx
+            .select({ id: maps.id })
+            .from(maps)
+            .innerJoin(eventDays, eq(eventDays.id, maps.dayId))
+            .where(removed)
+            .limit(1);
+          if (inUse.length > 0 || mapInUse.length > 0) throw new DayInUse();
           await tx.delete(eventDays).where(removed);
           for (const { id, date, budget } of days) {
             if (!id) {
@@ -229,7 +236,7 @@ export function eventRoutes(getDb: () => Database, imageDir: () => string | unde
         });
       } catch (error) {
         if (error instanceof DayInUse) {
-          return c.json({ error: "外した開催日に、サークルが登録されています" }, 422);
+          return c.json({ error: "外した開催日に、サークルか会場マップが登録されています" }, 422);
         }
         if (!(error instanceof Conflict)) throw error;
         return c.json({ error: "イベントがほかの端末で変わっています。開き直してください" }, 409);
@@ -245,7 +252,8 @@ export function eventRoutes(getDb: () => Database, imageDir: () => string | unde
     .route("/", circleRoutes(getDb))
     .route("/", purchaseRoutes(getDb))
     .route("/", impulseRoutes(getDb))
-    .route("/", imageRoutes(getDb, imageDir));
+    .route("/", imageRoutes(getDb, imageDir))
+    .route("/", mapRoutes(getDb));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

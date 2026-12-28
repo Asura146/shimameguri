@@ -2,6 +2,7 @@ import type { InferRequestType, InferResponseType } from "hono/client";
 import { type EventDetail, loadEvent } from "@/features/events/api";
 import { refreshSaved } from "@/features/offline/saved-events";
 import { type Impulse, loadImpulses } from "@/features/impulse/api";
+import { loadMaps, type VenueMap } from "@/features/maps/api";
 import { loadPurchases, type Purchase } from "@/features/purchases/api";
 import { api, remove, save } from "@/lib/api-client";
 
@@ -21,6 +22,8 @@ export type LoadedEvent = {
   exhibits: ListedExhibit[];
   purchases: Purchase[];
   impulses: Impulse[];
+  /** 会場マップと、置いたピン。 */
+  maps: VenueMap[];
   /** 読み始めた時刻(端末の時計)。 */
   readAt: number;
 };
@@ -31,25 +34,27 @@ export type CircleView = {
   purchases: Purchase[];
   /** このサークルに紐づけた突発購入。 */
   impulses: Impulse[];
+  maps: VenueMap[];
 };
 
 /** 一覧の画面に要るものをまとめて読み、ダウンロード済みなら端末の内容も替える。イベントが見つからなければ null。 */
 export async function loadCircles(eventId: string): Promise<LoadedEvent | null> {
   const readAt = Date.now();
-  const [event, res, purchases, impulses] = await Promise.all([
+  const [event, res, purchases, impulses, maps] = await Promise.all([
     loadEvent(eventId),
     circlesApi.$get({ param: { eventId } }),
     loadPurchases(eventId),
     loadImpulses(eventId),
+    loadMaps(eventId),
   ]);
   // 端末への保存は待たない。失敗しても、画面には読んだ内容を出せる。
   const refresh = (data: LoadedEvent | null) => void refreshSaved(eventId, data).catch(() => {});
-  if (!event || !purchases || !impulses) {
+  if (!event || !purchases || !impulses || !maps) {
     refresh(null);
     return null;
   }
   if (!res.ok) throw new Error("サークルの一覧を読めない");
-  const data = { event, exhibits: await res.json(), purchases, impulses, readAt };
+  const data = { event, exhibits: await res.json(), purchases, impulses, maps, readAt };
   refresh(data);
   return data;
 }
@@ -60,13 +65,14 @@ export const circleKey = (eventId: string, circleId: string) => `${eventId}/${ci
 /** 詳細と編集の画面に要るものをまとめて読む。イベントかサークルが見つからなければ null。 */
 export async function loadCircle(key: string) {
   const [eventId, circleId] = key.split("/");
-  const [event, res, purchases, impulses] = await Promise.all([
+  const [event, res, purchases, impulses, maps] = await Promise.all([
     loadEvent(eventId),
     circleApi.$get({ param: { eventId, circleId } }),
     loadPurchases(eventId),
     loadImpulses(eventId),
+    loadMaps(eventId),
   ]);
-  if (!event || !purchases || !impulses || res.status === 404) return null;
+  if (!event || !purchases || !impulses || !maps || res.status === 404) return null;
   if (!res.ok) throw new Error("サークルを読めない");
   const circle = await res.json();
   const exhibitIds = circle.exhibits.map(({ id }) => id);
@@ -75,6 +81,7 @@ export async function loadCircle(key: string) {
     circle,
     purchases: purchases.filter(({ item }) => exhibitIds.includes(item.exhibitId)),
     impulses: impulses.filter(({ exhibitId }) => exhibitId !== null && exhibitIds.includes(exhibitId)),
+    maps,
   };
 }
 

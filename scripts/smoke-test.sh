@@ -34,6 +34,10 @@ curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND/manifest.webmanifest"
 urls=$(curl -fsS --max-time 5 "http://$APP_BIND/sw.js" | grep -oE 'url:"[^"]+"' | cut -d'"' -f2)
 grep -qx / <<<"$urls"
 while read -r url; do curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND$url"; done <<<"$urls"
+# マップの登録に使う。イメージに入れ忘れると、PDF を開けない。
+for file in pdf.min.mjs pdf.worker.min.mjs cmaps/UniJIS-UTF16-H.bcmap; do
+  curl -fsS --max-time 5 -o /dev/null "http://$APP_BIND/pdfjs/$file"
+done
 echo "offline files: $(wc -l <<<"$urls" | tr -d ' ')"
 
 table=$(compose exec -T db psql -U app -d shimameguri -tAc "select to_regclass('public.events')")

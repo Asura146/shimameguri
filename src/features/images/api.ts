@@ -14,11 +14,12 @@ type Sent = { result: "saved" } | { result: "rejected" | "failed"; error: string
 /** 画像を保存して、サークルや頒布物に付ける。同じ id で送り直しても、1枚しかできない。 */
 export async function uploadImage(
   eventId: string,
-  { id, kind, targetId }: { id: string; kind: ImageKind; targetId: string },
+  // pageNo は、会場マップのページだけで使う。
+  { id, kind, targetId, pageNo }: { id: string; kind: ImageKind; targetId: string; pageNo?: number },
   body: Blob,
 ): Promise<Sent> {
   try {
-    const res = await fetch(`${imagePath(eventId, id)}?${new URLSearchParams({ kind, targetId })}`, {
+    const res = await fetch(`${imagePath(eventId, id)}?${new URLSearchParams({ kind, targetId, ...(pageNo && { pageNo: String(pageNo) }) })}`, {
       method: "PUT",
       body,
       signal: AbortSignal.timeout(TIMEOUT),

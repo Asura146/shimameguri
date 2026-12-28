@@ -30,6 +30,7 @@ const loaded = (purchases = [purchase("p1"), purchase("p2")]) =>
     ],
     purchases,
     impulses: [],
+    maps: [],
     readAt: Date.now(),
   }) as unknown as LoadedEvent;
 
@@ -297,6 +298,21 @@ test("頒布物のある配置のお品書きは原寸も、アイコンは小�
   await saveImages("u1", withImages(["m2", "m3"]), nothing, fetchOne);
   expect(fetchOne.mock.calls.map(([, imageId]) => imageId)).toEqual(["m3", "m3"]);
   expect(await savedKeys()).toEqual(["icon/thumb", ...item, "m2/full", "m2/thumb", "m3/full", "m3/thumb"]);
+});
+
+test("会場マップは全ページを原寸で、ほかの画像より先に保存する", async () => {
+  const page = (imageId: string, pageNo: number) => ({ imageId, pageNo, width: 1, height: 1, pins: [] });
+  const data = {
+    ...withImages(["m1"]),
+    maps: [{ id: "v1", name: "東", dayId: null, pageCount: 2, pages: [page("p1", 1), page("p2", 2)] }],
+  };
+  await saveEvent("u1", data);
+  const fetchOne = serve();
+  expect(await saveImages("u1", data, nothing, fetchOne)).toBe(0);
+  expect(fetchOne.mock.calls.slice(0, 2).map(([, imageId, size]) => [imageId, size])).toEqual([["p1", "full"], ["p2", "full"]]);
+  expect(await savedKeys()).toContain("p2/full");
+  // サークルの画面からも、マップの位置へ行ける。
+  expect((await readSavedCircle("e1/c1"))!.maps).toEqual(data.maps);
 });
 
 test("途中で圏外になったら残りの枚数を返し、次は続きから読む", async () => {

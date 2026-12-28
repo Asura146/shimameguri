@@ -3,15 +3,18 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { IMAGE_TYPES } from "@/server/image-rules";
 
-/** 画像を選ぶボタン。スマホでは、その場で撮ることもできる。 */
+/** 画像などのファイルを選ぶボタン。画像なら、スマホではその場で撮ることもできる。 */
 export function PickButton({
   children,
+  // HEIC を入れないと、iPhone は JPEG に直して渡してくれる。
+  accept = IMAGE_TYPES.join(","),
   multiple,
   disabled,
   onPick,
   className,
 }: {
   children: ReactNode;
+  accept?: string;
   multiple?: boolean;
   disabled?: boolean;
   onPick: (files: File[]) => void;
@@ -29,8 +32,7 @@ export function PickButton({
       <input
         id={id}
         type="file"
-        // HEIC を入れないと、iPhone は JPEG に直して渡してくれる。
-        accept={IMAGE_TYPES.join(",")}
+        accept={accept}
         multiple={multiple}
         disabled={disabled}
         onChange={pick}

@@ -17,16 +17,20 @@ export function EventImage(props: Props) {
   return <LoadedImage key={`${props.imageId}/${props.size}`} {...props} />;
 }
 
-function LoadedImage({ eventId, imageId, size, alt, className }: Props) {
+/** 端末に保存してある画像。undefined はまだ読めていないこと。null は保存していないこと。 */
+export function useSavedImage(imageId: string, size: ImageSize) {
   const userId = useCurrentUser()?.id;
-  const [failed, setFailed] = useState(false);
-  // undefined はまだ読めていないこと。null は保存していないこと。
-  const saved = useLiveQuery(async () => {
+  return useLiveQuery(async () => {
     if (!userId) return null;
     const read = (wanted: ImageSize) => db.images.get([userId, imageId, wanted]).catch(() => undefined);
     // この端末で付けたばかりの写真には、サムネイルがまだ無い。
     return (await read(size)) ?? (size === "thumb" ? await read("full") : undefined) ?? null;
   }, [userId, imageId, size]);
+}
+
+function LoadedImage({ eventId, imageId, size, alt, className }: Props) {
+  const [failed, setFailed] = useState(false);
+  const saved = useSavedImage(imageId, size);
 
   if (saved) return <BlobImage type={saved.type} data={saved.data} alt={alt} className={className} />;
   if (failed) {

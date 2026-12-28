@@ -46,3 +46,6 @@ next-env.d.ts
 
 # npm run build が作る
 /public/sw.js
+
+# npm run dev と npm run build が、node_modules から写す
+/public/pdfjs/

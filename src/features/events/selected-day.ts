@@ -53,3 +53,11 @@ export function useSelectedDay(event: EventDetail): EventDay | null {
   );
   return event.days.find(({ id }) => id === dayId) ?? null;
 }
+
+/** 次に開く画面で、その開催日のものが必ず出るようにする関数を返す。全日程を選んでいれば、そのままにする。 */
+export function useShowDay(event: EventDetail) {
+  const selected = useSelectedDay(event);
+  return (dayId: string | null) => {
+    if (selected && dayId && selected.id !== dayId) selectDay(event.id, dayId);
+  };
+}

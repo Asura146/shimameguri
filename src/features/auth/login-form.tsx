@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { SubmitButton, TextField } from "@/components/form-parts";
 import { FieldError } from "@/components/ui/field";
+import { pageAfterLogin } from "@/features/groups/pending-invite";
 import { authClient } from "./client";
 import { saveCurrentUser } from "./current-user";
 import { useSkipIfLoggedIn } from "./use-skip-if-logged-in";
@@ -30,7 +31,7 @@ export function LoginForm() {
       .catch(() => null);
     if (result?.data) {
       saveCurrentUser(result.data.user);
-      router.replace("/");
+      router.replace(pageAfterLogin());
       return;
     }
     setSending(false);

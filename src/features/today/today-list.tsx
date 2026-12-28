@@ -12,6 +12,7 @@ import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
+import { cn } from "@/lib/utils";
 import { groupToBuy } from "./to-buy";
 import { TodayRow } from "./today-row";
 
@@ -43,9 +44,14 @@ function List({ event, exhibits, purchases }: LoadedEvent) {
           {left > 0 ? `未購入 ${left}件` : "未購入の頒布物はありません"}
         </p>
       </SyncStatus>
-      <Link href={`/events/${event.id}/impulse`} className={buttonVariants({ variant: "outline" })}>
-        突発購入を記録
-      </Link>
+      <div className="grid grid-cols-2 gap-3">
+        <Link href={`/events/${event.id}/impulse`} className={cn(buttonVariants({ variant: "outline" }))}>
+          突発購入を記録
+        </Link>
+        <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }))}>
+          マップ
+        </Link>
+      </div>
       {days.map(({ id, label }) => {
         const inDay = groups.filter(({ exhibit }) => exhibit.dayId === id);
         if (inDay.length === 0) return null;

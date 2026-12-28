@@ -43,6 +43,9 @@ export function EventHome() {
         <Link href={`/events/${event.id}/purchases`} className={cn(buttonVariants({ variant: "outline" }))}>
           購入リスト
         </Link>
+        <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }), "col-span-2")}>
+          マップ
+        </Link>
       </div>
       <DownloadCard eventId={event.id} />
       <EventInfo event={event} />

@@ -1,10 +1,11 @@
 [Unit]
-Description=Check for a new shimameguri version every 5 minutes
+Description=Check for a new shimameguri version every minute
 
 [Timer]
 OnBootSec=2min
-OnUnitInactiveSec=5min
-RandomizedDelaySec=30s
+OnUnitInactiveSec=1min
+# 既定では最大1分遅れるので、短くする。
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

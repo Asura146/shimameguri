@@ -30,6 +30,7 @@ const loaded = (purchases = [purchase("p1"), purchase("p2")]) =>
     ],
     purchases,
     impulses: [],
+    maps: [],
     readAt: Date.now(),
   }) as unknown as LoadedEvent;
 

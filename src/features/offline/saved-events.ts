@@ -7,7 +7,7 @@ import { applyImpulses, applyPhotos } from "./impulses";
 import { applyRecords } from "./records";
 import { saveImages } from "./saved-images";
 
-/** 前の版で保存したものには、突発購入(impulses と readAt)や画像の ID が無い。 */
+/** 前の版で保存したものには、突発購入(impulses と readAt)や画像の ID、会場マップが無い。 */
 export const savedData = ({ data }: SavedEvent): LoadedEvent => ({
   ...data,
   exhibits: data.exhibits.map((exhibit) => ({
@@ -20,6 +20,7 @@ export const savedData = ({ data }: SavedEvent): LoadedEvent => ({
     item: { ...purchase.item, imageId: purchase.item.imageId ?? null },
   })),
   impulses: (data.impulses ?? []).map((impulse) => ({ ...impulse, imageId: impulse.imageId ?? null })),
+  maps: data.maps ?? [],
   readAt: data.readAt ?? 0,
 });
 
@@ -103,6 +104,7 @@ export async function readSavedCircle(key: string): Promise<CircleView | null> {
     circle: { ...exhibits[0].circle, exhibits },
     purchases: saved.purchases.filter(({ item }) => exhibitIds.includes(item.exhibitId)),
     impulses: saved.impulses.filter(({ exhibitId }) => exhibitId !== null && exhibitIds.includes(exhibitId)),
+    maps: saved.maps,
   };
 }
 

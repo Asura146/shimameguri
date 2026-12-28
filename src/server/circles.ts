@@ -252,7 +252,7 @@ export function circleRoutes(getDb: () => Database) {
           .select({
             ...exhibitColumns,
             date: eventDays.date,
-            circle: { id: circles.id, name: circles.name, iconImageId: circles.iconImageId },
+            circle: { id: circles.id, name: circles.name, iconImageId: circles.iconImageId, version: circles.version },
           })
           .from(exhibits)
           .innerJoin(circles, eq(circles.id, exhibits.circleId))

@@ -138,7 +138,7 @@ describe("登録と表示", () => {
     ];
     const id = await create({ authors });
     expect((await read(id)).authors).toEqual(authors);
-    expect((await list())[0].circle).toEqual({ id, name: "しま屋", iconImageId: null, authors });
+    expect((await list())[0].circle).toEqual({ id, name: "しま屋", iconImageId: null, version: 1, authors });
 
     expect((await put(id, { authors: [authors[2], authors[0]] })).status).toBe(200);
     expect((await read(id)).authors).toEqual([authors[2], authors[0]]);

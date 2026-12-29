@@ -2,7 +2,7 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { SubmitButton, TextField } from "@/components/form-parts";
+import { SubmitButton } from "@/components/form-parts";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ import { plannedAmount } from "@/features/purchases/summary";
 import { ERRANDS_AT_ONCE_MAX } from "@/server/errand-rules";
 import { type ErrandTerms, loadCandidates, requestErrands } from "./api";
 import { canRequest } from "./request-link";
-import { AssigneeField, FallbackField, NoCandidates, readAmounts } from "./request-fields";
+import { AmountFields, AssigneeField, FallbackField, NoCandidates, readAmounts } from "./request-fields";
 
 /** まとめて頼む画面に要るものを読む。候補は日によって変わるので、配置ごとに頼む。 */
 async function loadBatch(key: string) {
@@ -76,7 +76,7 @@ function BatchForm(loaded: Loaded) {
     if (chosen.length > ERRANDS_AT_ONCE_MAX) return setError(`一度に頼めるのは${ERRANDS_AT_ONCE_MAX}件までです`);
     const errands = [];
     for (const { purchase, errandId } of chosen) {
-      const amounts = readAmounts(String(form.get(`qty-${purchase.id}`)), String(form.get(`maxPrice-${purchase.id}`)));
+      const amounts = readAmounts(form, `-${purchase.id}`);
       if (typeof amounts === "string") return setError(`「${purchase.item.title}」の${amounts}`);
       errands.push({ id: errandId, purchaseId: purchase.id, ...amounts });
     }
@@ -135,14 +135,7 @@ function BatchForm(loaded: Loaded) {
                   </Label>
                   {/* 外しても入力した内容が消えないよう、隠すだけにする。 */}
                   <div className={checked ? "grid grid-cols-2 gap-3" : "hidden"}>
-                    <TextField label="数量" name={`qty-${id}`} defaultValue={qty} inputMode="numeric" />
-                    <TextField
-                      label="上限(合計・円)"
-                      name={`maxPrice-${id}`}
-                      defaultValue={plannedAmount(purchase)?.toString()}
-                      inputMode="numeric"
-                      placeholder="なし"
-                    />
+                    <AmountFields item={item} qty={qty} maxPrice={plannedAmount(purchase)} suffix={`-${id}`} />
                   </div>
                 </li>
               );

@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { DeleteButton } from "@/components/delete-button";
-import { SubmitButton, TextField } from "@/components/form-parts";
+import { SubmitButton } from "@/components/form-parts";
 import { FieldError } from "@/components/ui/field";
 import { useSending } from "@/components/use-sending";
 import { loadCircle, loadCircles } from "@/features/circles/api";
@@ -17,7 +17,7 @@ import { AmountText } from "@/features/purchases/amount-text";
 import { statusText } from "@/features/purchases/labels";
 import { plannedAmount } from "@/features/purchases/summary";
 import { cancelErrand, changeErrand, type ErrandTerms, loadCandidates, requestErrand } from "./api";
-import { AssigneeField, FallbackField, NoCandidates, readAmounts } from "./request-fields";
+import { AmountFields, AssigneeField, FallbackField, NoCandidates, readAmounts } from "./request-fields";
 import { errandText } from "./request-link";
 
 const useRequestParams = () => useParams<{ eventId: string; purchaseId: string }>();
@@ -64,7 +64,7 @@ function RequestForm(loaded: Loaded) {
   const isDone = current ? current.requestStatus === "accepted" && purchase.status === "bought" : purchase.status !== "planned";
 
   const readTerms = (form: FormData): ErrandTerms | string => {
-    const amounts = readAmounts(String(form.get("qty")), String(form.get("maxPrice")));
+    const amounts = readAmounts(form);
     if (typeof amounts === "string") return amounts;
     return { ...amounts, fallback: form.get("fallback") as ErrandTerms["fallback"] };
   };
@@ -127,14 +127,7 @@ function RequestForm(loaded: Loaded) {
       ) : (
         <form method="post" onSubmit={save} className="flex flex-col gap-5">
           {!current && <AssigneeField candidates={candidates} />}
-          <TextField label="数量" name="qty" defaultValue={purchase.qty} inputMode="numeric" required />
-          <TextField
-            label="上限の金額(合計)"
-            name="maxPrice"
-            defaultValue={(current ? current.maxPrice : plannedAmount(purchase))?.toString()}
-            inputMode="numeric"
-            hint="円。決めないなら空のまま"
-          />
+          <AmountFields item={item} qty={purchase.qty} maxPrice={current ? current.maxPrice : plannedAmount(purchase)} />
           <FallbackField defaultValue={current?.fallback} />
           <p className="text-sm">
             {current?.requestStatus === "accepted"

@@ -1,30 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { DeleteButton } from "@/components/delete-button";
-import { SelectField, SubmitButton, TextField } from "@/components/form-parts";
-import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton, TextField } from "@/components/form-parts";
 import { FieldError } from "@/components/ui/field";
-import { NativeSelectOption } from "@/components/ui/native-select";
 import { useSending } from "@/components/use-sending";
 import { loadCircle, loadCircles } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
-import { formatDate, formatYen, parseYen } from "@/features/events/format";
+import { formatDate } from "@/features/events/format";
 import { LoadStatus } from "@/features/events/load-status";
 import { discardLoaded, useLoad } from "@/features/events/use-load";
 import { loadGroup } from "@/features/groups/api";
 import { AmountText } from "@/features/purchases/amount-text";
 import { statusText } from "@/features/purchases/labels";
-import { parseQty } from "@/features/purchases/parse-qty";
 import { plannedAmount } from "@/features/purchases/summary";
-import { ERRAND_FALLBACKS } from "@/server/errand-rules";
-import { BUDGET_MAX } from "@/server/event-rules";
-import { QTY_MAX } from "@/server/item-rules";
 import { cancelErrand, changeErrand, type ErrandTerms, loadCandidates, requestErrand } from "./api";
-import { FALLBACK_LABELS, REASON_LABELS } from "./labels";
+import { AssigneeField, FallbackField, NoCandidates, readAmounts } from "./request-fields";
 import { errandText } from "./request-link";
 
 const useRequestParams = () => useParams<{ eventId: string; purchaseId: string }>();
@@ -71,11 +64,9 @@ function RequestForm(loaded: Loaded) {
   const isDone = current ? current.requestStatus === "accepted" && purchase.status === "bought" : purchase.status !== "planned";
 
   const readTerms = (form: FormData): ErrandTerms | string => {
-    const qty = parseQty(String(form.get("qty")));
-    if (qty === undefined) return `数量は、1から${QTY_MAX}までの数字で入力してください`;
-    const maxPrice = parseYen(String(form.get("maxPrice")));
-    if (maxPrice === undefined) return `上限は、${formatYen(BUDGET_MAX)}までの数字で入力してください`;
-    return { qty, maxPrice, fallback: form.get("fallback") as ErrandTerms["fallback"] };
+    const amounts = readAmounts(String(form.get("qty")), String(form.get("maxPrice")));
+    if (typeof amounts === "string") return amounts;
+    return { ...amounts, fallback: form.get("fallback") as ErrandTerms["fallback"] };
   };
 
   const finish = () => {
@@ -132,27 +123,10 @@ function RequestForm(loaded: Loaded) {
       {isDone ? (
         <p>{current ? "購入済なので、変更も取り消しもできません。" : `${statusText(purchase)}なので、頼めません。`}</p>
       ) : !current && candidates.length === 0 ? (
-        <>
-          <p>
-            {event.inGroup
-              ? `${formatDate(exhibit.date)} に参加するメンバーがいません。`
-              : "お使いは、グループのメンバーに頼めます。先に、このイベントをグループに共有してください。"}
-          </p>
-          <Link href="/" className={buttonVariants({ variant: "outline" })}>
-            グループの一覧へ
-          </Link>
-        </>
+        <NoCandidates event={event} date={exhibit.date} />
       ) : (
         <form method="post" onSubmit={save} className="flex flex-col gap-5">
-          {!current && (
-            <SelectField label="頼む相手" name="assigneeId" hint="このサークルや近くに行く人から順に並べています">
-              {candidates.map(({ userId, name, reason }) => (
-                <NativeSelectOption key={userId} value={userId}>
-                  {name}({REASON_LABELS[reason]})
-                </NativeSelectOption>
-              ))}
-            </SelectField>
-          )}
+          {!current && <AssigneeField candidates={candidates} />}
           <TextField label="数量" name="qty" defaultValue={purchase.qty} inputMode="numeric" required />
           <TextField
             label="上限の金額(合計)"
@@ -161,13 +135,7 @@ function RequestForm(loaded: Loaded) {
             inputMode="numeric"
             hint="円。決めないなら空のまま"
           />
-          <SelectField label="売り切れていたら" name="fallback" defaultValue={current?.fallback}>
-            {ERRAND_FALLBACKS.map((fallback) => (
-              <NativeSelectOption key={fallback} value={fallback}>
-                {FALLBACK_LABELS[fallback]}
-              </NativeSelectOption>
-            ))}
-          </SelectField>
+          <FallbackField defaultValue={current?.fallback} />
           <p className="text-sm">
             {current?.requestStatus === "accepted"
               ? "内容を変えると返事待ちに戻り、もう一度承諾してもらうことになります。"

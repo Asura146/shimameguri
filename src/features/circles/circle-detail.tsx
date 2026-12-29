@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { BatchLink } from "@/features/errands/request-link";
 import { useEventParams } from "@/features/events/event-params";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
@@ -115,6 +116,7 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
                     ))}
                   </ul>
                 )}
+                {editable && <BatchLink event={event} circleId={circle.id} exhibitId={exhibit.id} purchases={rows} />}
                 {linked.length > 0 && (
                   <ul aria-label="突発購入" className="mt-2 flex flex-col">
                     {linked.map((impulse) => (

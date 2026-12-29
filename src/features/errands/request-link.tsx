@@ -11,12 +11,33 @@ export function errandText({ requestStatus, assignee, handedOver }: NonNullable<
   return requestStatus === "declined" ? `${assignee.name}さんに辞退されました` : `${assignee.name}さんの返事待ち`;
 }
 
+/** これから頼めるか。辞退されたものは、頼み直せる。 */
+export const canRequest = (event: EventDetail, { errand, status }: Pick<Purchase, "errand" | "status">) =>
+  event.inGroup && status === "planned" && (errand === null || errand.requestStatus === "declined");
+
+/** 配置の頒布物をまとめて頼む画面へのリンク。1つしか頼めないときは、頒布物ごとのリンクで足りるので出さない。 */
+export function BatchLink({ event, circleId, exhibitId, purchases }: {
+  event: EventDetail;
+  circleId: string;
+  exhibitId: string;
+  purchases: Purchase[];
+}) {
+  if (purchases.filter((purchase) => canRequest(event, purchase)).length < 2) return null;
+  return (
+    <Link
+      href={`/events/${event.id}/circles/${circleId}/errands?exhibit=${exhibitId}`}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      まとめてお使いを頼む
+    </Link>
+  );
+}
+
 /** 自分の購入に付ける、お使いの状況と、頼む画面へのリンク。 */
 export function RequestLink({ event, purchase }: { event: EventDetail; purchase: Purchase }) {
-  const { errand, item, status } = purchase;
-  const canRequest = event.inGroup && status === "planned";
+  const { errand, item } = purchase;
   const isActive = errand !== null && errand.requestStatus !== "declined";
-  if (!isActive && !canRequest) return null;
+  if (!isActive && !canRequest(event, purchase)) return null;
   return (
     <div className="-my-1 flex min-h-11 items-center justify-between gap-4">
       <p className="min-w-0 text-sm break-words">{errand && errandText(errand)}</p>

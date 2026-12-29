@@ -11,6 +11,7 @@ const errandApi = api.errands[":errandId"];
 export type Errand = InferResponseType<typeof eventApi.errands.$get, 200>[number];
 export type Candidate = InferResponseType<typeof candidatesApi.$get, 200>[number];
 type RequestInput = InferRequestType<typeof eventApi.errands.$post>["json"];
+type BatchInput = InferRequestType<typeof eventApi.errands.batch.$post>["json"];
 type ChangeInput = InferRequestType<typeof requestedApi.$put>["json"];
 type RecordInput = InferRequestType<typeof errandApi.record.$put>["json"];
 /** 依頼と変更で同じ、画面で入力する部分。 */
@@ -41,6 +42,10 @@ export async function loadWaitingErrands() {
 
 export const requestErrand = (eventId: string, json: RequestInput) =>
   save("お使い", () => eventApi.errands.$post({ param: { eventId }, json }));
+
+/** まとめて頼む。1つでも頼めなければ、どれも頼まない。 */
+export const requestErrands = (eventId: string, json: BatchInput) =>
+  save("お使い", () => eventApi.errands.batch.$post({ param: { eventId }, json }));
 
 export const changeErrand = (eventId: string, errandId: string, json: ChangeInput) =>
   save("お使い", () => requestedApi.$put({ param: { eventId, errandId }, json }));

@@ -3,9 +3,10 @@ import { deleteSubscription, loadRegistration, saveSubscription } from "./api";
 /**
  * この端末の通知の状態。
  * install は、iPhone でホーム画面に追加すると使えること。preparing は、Service Worker がまだ動いていないこと。
+ * outdated は、「更新」を押すまで前の版の Service Worker が動いていること。
  */
 export type DeviceState =
-  | { status: "unsupported" | "install" | "preparing" | "denied" }
+  | { status: "unsupported" | "install" | "preparing" | "outdated" | "denied" }
   | { status: "on" }
   | { status: "off"; publicKey: string };
 
@@ -22,6 +23,9 @@ export async function loadDevice(): Promise<DeviceState> {
   const { publicKey, endpoint } = await loadRegistration();
   const worker = await navigator.serviceWorker.getRegistration();
   if (!worker?.active) return { status: "preparing" };
+  // 画面だけが先に新しくなる。前の版は、オンにできても、届いた通知を出せないことがある。
+  await worker.update().catch(() => {});
+  if (worker.installing || worker.waiting) return { status: "outdated" };
   const subscription = await worker.pushManager.getSubscription();
   // 前にログインしていた人の登録が端末に残っていても、サーバに無ければ届かない。
   const isOn = Notification.permission === "granted" && subscription !== null && subscription.endpoint === endpoint;

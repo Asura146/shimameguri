@@ -6,6 +6,7 @@ import type { EventEnv } from "./auth";
 import { AUTHORS_MAX, CIRCLE_NAME_MAX, SPACE_MAX, VISIT_ORDER_MAX, X_HANDLE } from "./circle-rules";
 import type { Database } from "./db";
 import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits, images, items, menuImages } from "./db/schema";
+import { ACCEPTED_ERROR, askAgain, ErrandAccepted, leaveAssigned, refuseAccepted } from "./errand-changes";
 import { DAYS_MAX, MEMO_MAX } from "./event-rules";
 import { canEdit, type EventRole } from "./group-rules";
 import { INVALID, validJson } from "./valid-json";
@@ -75,7 +76,7 @@ const exhibitColumns = {
 const authorColumns = { name: circleAuthors.name, xHandle: circleAuthors.xHandle };
 
 /** 配置に、お品書きの画像の ID を登録した順に付ける。 */
-async function withMenus<T extends { id: string }>(db: Database, rows: T[]) {
+export async function withMenus<T extends { id: string }>(db: Database, rows: T[]) {
   const menus = await db
     .select({ imageId: menuImages.imageId, exhibitId: menuImages.exhibitId })
     .from(menuImages)
@@ -208,11 +209,13 @@ async function deleteUnused(tx: Database, circleIds: string[]) {
     );
 }
 
-/** イベントを、そのサークルごと消す。 */
+/** イベントを、そのサークルごと消す。頼んだか頼まれたお使いで承諾済みのものがあれば、ErrandAccepted を投げる。 */
 export async function deleteEventWithCircles(db: Database, eventId: string) {
   await db.transaction(async (tx) => {
     // 先にロックし、消している間にサークルが足されて取り残されるのを防ぐ。
     await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for("update");
+    await refuseAccepted(tx, eq(exhibits.eventId, eventId));
+    await leaveAssigned(tx, eventId);
     const rows = await tx
       .selectDistinct({ id: exhibits.circleId })
       .from(exhibits)
@@ -343,6 +346,17 @@ export function circleRoutes(getDb: () => Database) {
               (await tx.$count(menuImages, inArray(menuImages.exhibitId, removedIds)));
             if (inUse > 0) throw new ExhibitInUse();
             await tx.delete(exhibits).where(inArray(exhibits.id, removedIds));
+            // 買いに行く日が変わるので、頼んだ相手にもう一度承諾してもらう。購入済のものは、そのまま残す。
+            const before = await tx.select({ id: exhibits.id, dayId: exhibits.dayId }).from(exhibits).where(inCircle);
+            const moved = before.filter(({ id, dayId }) => rows.some((row) => row.id === id && row.dayId !== dayId));
+            await askAgain(
+              tx,
+              inArray(
+                exhibits.id,
+                moved.map(({ id }) => id),
+              ),
+              { keepBought: true },
+            );
             for (const { id: exhibitId, dayId, spaceRaw, visitOrder, memo } of rows) {
               const columns = { dayId, visitOrder, memo, ...spaceColumns(spaceRaw, pattern) };
               if (!exhibitId) {
@@ -370,15 +384,21 @@ export function circleRoutes(getDb: () => Database) {
       .delete("/:eventId/circles/:circleId", async (c) => {
         const circleId = z.uuid().safeParse(c.req.param("circleId"));
         if (!circleId.success) return c.json(NOT_FOUND, 404);
-        const deleted = await getDb().transaction(async (tx) => {
-          const rows = await tx
-            .delete(exhibits)
-            .where(and(eq(exhibits.circleId, circleId.data), eq(exhibits.eventId, c.req.param("eventId"))))
-            .returning({ id: exhibits.id });
-          await deleteUnused(tx, rows.length > 0 ? [circleId.data] : []);
-          return rows.length > 0;
-        });
-        return deleted ? c.body(null, 204) : c.json(NOT_FOUND, 404);
+        const inCircle = and(eq(exhibits.circleId, circleId.data), eq(exhibits.eventId, c.req.param("eventId")));
+        try {
+          const deleted = await getDb().transaction(async (tx) => {
+            // 先にロックし、確かめてから消すまでの間に頒布物が足されるのを防ぐ。
+            await tx.select({ id: exhibits.id }).from(exhibits).where(inCircle).for("update");
+            await refuseAccepted(tx, inCircle);
+            const rows = await tx.delete(exhibits).where(inCircle).returning({ id: exhibits.id });
+            await deleteUnused(tx, rows.length > 0 ? [circleId.data] : []);
+            return rows.length > 0;
+          });
+          return deleted ? c.body(null, 204) : c.json(NOT_FOUND, 404);
+        } catch (error) {
+          if (!(error instanceof ErrandAccepted)) throw error;
+          return c.json(ACCEPTED_ERROR, 422);
+        }
       })
   );
 }

@@ -59,6 +59,11 @@ test("ピンの色は、まだ買っていないものを優先して決める",
   ];
   const status = pinLooks(rows, "status");
   expect(["left", "done", "missed", "none"].map((id) => status(id).label)).toEqual(["未購入あり", "購入済", "売切・断念", "頒布物なし"]);
+  // お使いを承諾した人がいるものは、自分で買いに行くものと見分ける。
+  const asked = { ...row("asked", "planned", "must"), errand: { requestStatus: "accepted" as const } };
+  expect(pinLooks([asked], "status")("asked").label).toBe("お使い中");
+  expect(pinLooks([asked, row("asked", "planned")], "status")("asked").label).toBe("未購入あり");
+  expect(pinLooks([asked], "priority")("asked").label).toBe("未購入なし");
   const priority = pinLooks(rows, "priority");
   expect(["must", "left", "done", "none"].map((id) => priority(id).label)).toEqual(["絶対", "余裕があれば", "未購入なし", "未購入なし"]);
 });

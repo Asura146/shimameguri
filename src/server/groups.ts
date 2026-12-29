@@ -19,6 +19,7 @@ import {
   purchases,
   users,
 } from "./db/schema";
+import { cancelPending } from "./errand-changes";
 import { GROUP_MEMBERS_MAX, GROUP_NAME_MAX, INVITE_DAYS, INVITES_MAX } from "./group-rules";
 import { INVALID, validJson } from "./valid-json";
 
@@ -239,7 +240,13 @@ export function groupRoutes(getDb: () => Database) {
       })
       /** グループを消す。それぞれのイベントは、そのまま残る。 */
       .delete("/:groupId", requireOwner, async (c) => {
-        await getDb().delete(groups).where(eq(groups.id, c.req.param("groupId")));
+        const groupId = c.req.param("groupId");
+        await getDb().transaction(async (tx) => {
+          // 先に全員を外し、同時に頼まれたお使いも、取り消してから消す。
+          await tx.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
+          await cancelPending(tx, groupId);
+          await tx.delete(groups).where(eq(groups.id, groupId));
+        });
         return c.body(null, 204);
       })
       /** 共有する自分のイベントを替える。 */
@@ -249,7 +256,14 @@ export function groupRoutes(getDb: () => Database) {
         const { eventId } = c.req.valid("json");
         const saved = await getDb().transaction(async (tx) => {
           if (!(await lockMyEvent(tx, eventId, userId))) return false;
+          const [before] = await tx
+            .select({ eventId: groupMembers.eventId })
+            .from(groupMembers)
+            .where(isMember(groupId, userId))
+            .for("update");
+          if (before?.eventId === eventId) return true;
           await tx.update(groupMembers).set({ eventId }).where(isMember(groupId, userId));
+          await cancelPending(tx, groupId, userId);
           return true;
         });
         return saved ? c.json({ id: groupId }) : c.json(INVALID, 400);
@@ -261,10 +275,15 @@ export function groupRoutes(getDb: () => Database) {
         const isMe = userId.data === c.get("user").id;
         if (!isMe && !c.get("isOwner")) return c.json(OWNER_ONLY, 403);
         if (isMe && c.get("isOwner")) return c.json(INVALID, 400);
-        const removed = await getDb()
-          .delete(groupMembers)
-          .where(isMember(c.req.param("groupId"), userId.data))
-          .returning({ id: groupMembers.userId });
+        const groupId = c.req.param("groupId");
+        const removed = await getDb().transaction(async (tx) => {
+          const rows = await tx
+            .delete(groupMembers)
+            .where(isMember(groupId, userId.data))
+            .returning({ id: groupMembers.userId });
+          if (rows.length > 0) await cancelPending(tx, groupId, userId.data);
+          return rows;
+        });
         return removed.length > 0 ? c.body(null, 204) : c.json(MEMBER_NOT_FOUND, 404);
       })
       /** まだ使える招待リンク。 */

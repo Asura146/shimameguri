@@ -8,11 +8,11 @@ import { applyImpulses, applyPhotos } from "./impulses";
 import { applyRecords } from "./records";
 import { saveImages } from "./saved-images";
 
-/** 前の版で保存したものには、突発購入(impulses と readAt)や画像の ID、会場マップ、権限が無い。 */
+/** 前の版で保存したものには、突発購入(impulses と readAt)や画像の ID、会場マップ、権限、お使いが無い。 */
 export const savedData = ({ data }: SavedEvent): LoadedEvent => ({
   ...data,
   // 共有ができる前は、開けるのは持ち主だけだった。
-  event: { ...data.event, role: data.event.role ?? "owner", shared: data.event.shared ?? null },
+  event: { ...data.event, role: data.event.role ?? "owner", shared: data.event.shared ?? null, inGroup: data.event.inGroup ?? false },
   exhibits: data.exhibits.map((exhibit) => ({
     ...exhibit,
     menuImageIds: exhibit.menuImageIds ?? [],
@@ -20,10 +20,12 @@ export const savedData = ({ data }: SavedEvent): LoadedEvent => ({
   })),
   purchases: data.purchases.map((purchase) => ({
     ...purchase,
+    errand: purchase.errand ?? null,
     item: { ...purchase.item, imageId: purchase.item.imageId ?? null },
   })),
   impulses: (data.impulses ?? []).map((impulse) => ({ ...impulse, imageId: impulse.imageId ?? null })),
   maps: data.maps ?? [],
+  errands: data.errands ?? [],
   readAt: data.readAt ?? 0,
 });
 
@@ -37,6 +39,7 @@ export async function saveEvent(userId: string, data: LoadedEvent) {
       .filter(({ state }) => state === "synced")
       .toArray();
     const purchases = applyRecords(data.purchases, synced);
+    const errands = applyRecords(data.errands, synced);
     const syncedImpulses = await db.impulses
       .where("[userId+eventId]")
       .equals([userId, eventId])
@@ -51,7 +54,7 @@ export async function saveEvent(userId: string, data: LoadedEvent) {
       userId,
       eventId,
       savedAt: Date.now(),
-      data: { ...applyPhotos(applyImpulses(data, syncedImpulses), photos), purchases },
+      data: { ...applyPhotos(applyImpulses(data, syncedImpulses), photos), purchases, errands },
     });
   });
 }

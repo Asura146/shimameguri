@@ -6,14 +6,20 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { LoadedEvent } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
+import { ErrandPlace, TermsText } from "@/features/errands/errand-info";
+import { errandsInDay } from "@/features/errands/in-day";
+import { errandText } from "@/features/errands/request-link";
 import { DaySwitch } from "@/features/events/day-switch";
 import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
+import { formatDate } from "@/features/events/format";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
+import { isMine } from "@/features/purchases/summary";
 import { cn } from "@/lib/utils";
 import { canEdit } from "@/server/group-rules";
+import { groupErrands, mixBySpace } from "./errand-cards";
 import { groupToBuy } from "./to-buy";
 import { TodayRow } from "./today-row";
 
@@ -30,13 +36,16 @@ export function TodayListPage() {
   );
 }
 
-function List({ event, exhibits, purchases }: LoadedEvent) {
+function List({ event, exhibits, purchases, errands }: LoadedEvent) {
   const day = useSelectedDay(event);
   const { kept, keep } = useKept();
   const days = day ? [day] : event.days;
   const inDays = exhibits.filter(({ dayId }) => days.some(({ id }) => id === dayId));
-  const groups = groupToBuy(inDays, purchases, kept);
-  const left = groups.flatMap(({ rows }) => rows).filter(({ status }) => status === "planned").length;
+  const groups = groupToBuy(inDays, purchases.filter(isMine), kept);
+  const asked = groupErrands(errandsInDay(errands, event.days, day), kept);
+  /** 自分のイベントに無い日のお使い。見落とさないよう、最後に出す。 */
+  const otherDays = asked.filter(({ place }) => !event.days.some(({ date }) => date === place.date));
+  const left = [...groups.flatMap(({ rows }) => rows), ...asked.flatMap((card) => card.errands)].filter(({ status }) => status === "planned").length;
 
   return (
     <>
@@ -55,41 +64,107 @@ function List({ event, exhibits, purchases }: LoadedEvent) {
           マップ
         </Link>
       </div>
-      {days.map(({ id, label }) => {
-        const inDay = groups.filter(({ exhibit }) => exhibit.dayId === id);
+      {days.map(({ id, label, date }) => {
+        const inDay = mixBySpace(
+          groups.filter(({ exhibit }) => exhibit.dayId === id),
+          asked.filter(({ place }) => place.date === date),
+          event.template.hallLabels,
+        );
         if (inDay.length === 0) return null;
         return (
           <section key={id} className="flex flex-col gap-3">
             {days.length > 1 && <h2 className="font-bold">{label}</h2>}
             <ul className="flex flex-col gap-3">
-              {inDay.map(({ exhibit, rows }) => (
-                <li key={exhibit.id}>
-                  <Card className="gap-0 px-4 pt-2 pb-0">
-                    <Link
-                      href={`/events/${event.id}/circles/${exhibit.circle.id}`}
-                      className="flex min-h-11 flex-col justify-center pb-2"
-                    >
-                      <span className="text-2xl font-bold break-words">
-                        <SpaceText {...exhibit} />
-                      </span>
-                      <span className="font-bold break-words">{exhibit.circle.name}</span>
-                      {exhibit.memo && <span className="text-sm break-words whitespace-pre-wrap">{exhibit.memo}</span>}
-                    </Link>
-                    <ul>
-                      {rows.map((purchase) => (
-                        <li key={purchase.id} className="border-t py-3">
-                          <TodayRow eventId={event.id} purchase={purchase} editable={canEdit(event.role)} onRecord={() => keep(purchase.id)} />
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
-                </li>
-              ))}
+              {inDay.map((card) =>
+                "place" in card ? (
+                  <li key={card.place.item.exhibitId}>
+                    <ErrandCard eventId={event.id} {...card} keep={keep} />
+                  </li>
+                ) : (
+                  <li key={card.exhibit.id}>
+                    <OwnCard event={event} {...card} keep={keep} />
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         );
       })}
+      {otherDays.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-bold">このイベントに無い日のお使い</h2>
+          <ul className="flex flex-col gap-3">
+            {otherDays.map((card) => (
+              <li key={card.place.item.exhibitId}>
+                <p>{formatDate(card.place.date)}</p>
+                <ErrandCard eventId={event.id} {...card} keep={keep} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
+  );
+}
+
+function OwnCard({
+  event,
+  exhibit,
+  rows,
+  keep,
+}: {
+  event: LoadedEvent["event"];
+  exhibit: LoadedEvent["exhibits"][number];
+  rows: LoadedEvent["purchases"];
+  keep: (id: string) => void;
+}) {
+  return (
+    <Card className="gap-0 px-4 pt-2 pb-0">
+      <Link href={`/events/${event.id}/circles/${exhibit.circle.id}`} className="flex min-h-11 flex-col justify-center pb-2">
+        <span className="text-2xl font-bold break-words">
+          <SpaceText {...exhibit} />
+        </span>
+        <span className="font-bold break-words">{exhibit.circle.name}</span>
+        {exhibit.memo && <span className="text-sm break-words whitespace-pre-wrap">{exhibit.memo}</span>}
+      </Link>
+      <ul>
+        {rows.map((purchase) => (
+          <li key={purchase.id} className="border-t py-3">
+            <TodayRow eventId={event.id} purchase={purchase} editable={canEdit(event.role)} onRecord={() => keep(purchase.id)}>
+              {purchase.errand?.requestStatus === "pending" && <p className="text-sm">{errandText(purchase.errand)}</p>}
+            </TodayRow>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** 頼まれたお使い。eventId は自分のイベント。 */
+function ErrandCard({
+  eventId,
+  place,
+  errands,
+  keep,
+}: {
+  eventId: string;
+  place: LoadedEvent["errands"][number];
+  errands: LoadedEvent["errands"];
+  keep: (id: string) => void;
+}) {
+  return (
+    <Card className="gap-0 border-primary px-4 pt-2 pb-0">
+      <ErrandPlace errand={place} />
+      <ul>
+        {errands.map((errand) => (
+          <li key={errand.id} className="border-t py-3">
+            <TodayRow eventId={eventId} purchase={errand} editable isErrand imageEventId={errand.eventId} onRecord={() => keep(errand.id)}>
+              <TermsText {...errand} />
+            </TodayRow>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

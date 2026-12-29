@@ -8,9 +8,12 @@ import { circleRoutes, deleteEventWithCircles, reparseSpaces } from "./circles";
 import { copyRoutes } from "./copies";
 import type { Database } from "./db";
 import { eventDays, eventMembers, events, eventTemplates, exhibits, groupMembers, groups, maps, users } from "./db/schema";
+import { ACCEPTED_ERROR, askAgain, ErrandAccepted } from "./errand-changes";
+import { canSeeErrandImage, eventErrandRoutes } from "./errands";
 import { BUDGET_MAX, DATE_MAX, DATE_MIN, DAYS_MAX, EVENT_NAME_MAX, MEMO_MAX, VENUE_MAX } from "./event-rules";
 import { eventRole } from "./event-access";
 import { canEdit } from "./group-rules";
+import { IMAGE_SIZES } from "./image-rules";
 import { removeEventImages, sweepImages } from "./image-store";
 import { imageRoutes } from "./images";
 import { importRoutes } from "./imports";
@@ -79,6 +82,9 @@ class Conflict extends Error {}
 /** サークルか会場マップを登録してある開催日を外そうとした。 */
 class DayInUse extends Error {}
 
+/** 画像を読む URL。 */
+const IMAGE_PATH = new RegExp(`/images/([0-9a-f-]{36})/(?:${IMAGE_SIZES.join("|")})$`, "i");
+
 /** 共有されたイベントの持ち主と、共有されているグループ。myEvent は、取り込む先になる自分のイベント。 */
 async function readShared(db: Database, eventId: string, userId: string) {
   const [owner] = await db
@@ -121,7 +127,12 @@ export function eventRoutes(
    */
   const requireAccess = createMiddleware<EventEnv>(async (c, next) => {
     const eventId = z.uuid().safeParse(c.req.param("eventId"));
-    const role = eventId.success ? await eventRole(getDb(), eventId.data, c.get("user").id) : null;
+    let role = eventId.success ? await eventRole(getDb(), eventId.data, c.get("user").id) : null;
+    // お使いを頼まれた人は、グループを抜けたあとも、頼まれたものの画像だけは見られる。
+    const imageId = z.uuid().safeParse(IMAGE_PATH.exec(c.req.path)?.[1]);
+    if (!role && c.req.method === "GET" && eventId.success && imageId.success) {
+      if (await canSeeErrandImage(getDb(), eventId.data, imageId.data, c.get("user").id)) role = "viewer";
+    }
     if (!role) return c.json({ error: "イベントが見つかりません" }, 404);
     if (c.req.method !== "GET" && !canEdit(role)) return c.json({ error: "ほかの人のイベントは変更できません" }, 403);
     c.set("role", role);
@@ -224,6 +235,8 @@ export function eventRoutes(
         budget: isMine ? event.budget : null,
         memo: isMine ? event.memo : "",
         role,
+        /** グループに共有しているか。していれば、お使いを頼める。 */
+        inGroup: isMine && (await db.$count(groupMembers, eq(groupMembers.eventId, eventId))) > 0,
         /** ほかの人のイベントを開いているときだけ入る。 */
         shared: isMine ? null : await readShared(db, eventId, c.get("user").id),
         days: withLabels(days.map((day) => ({ ...day, budget: isMine ? day.budget : null }))),
@@ -265,6 +278,17 @@ export function eventRoutes(
             .limit(1);
           if (inUse.length > 0 || mapInUse.length > 0) throw new DayInUse();
           await tx.delete(eventDays).where(removed);
+          // 日付が変わる日のお使いは、もう一度承諾してもらう。購入済のものは、そのまま残す。
+          const dates = await tx.select(dayColumns).from(eventDays).where(eq(eventDays.eventId, eventId));
+          const moved = dates.filter((day) => days.some(({ id, date }) => id === day.id && date !== day.date));
+          await askAgain(
+            tx,
+            inArray(
+              exhibits.dayId,
+              moved.map(({ id }) => id),
+            ),
+            { keepBought: true },
+          );
           for (const { id, date, budget } of days) {
             if (!id) {
               await tx.insert(eventDays).values({ eventId, date, budget });
@@ -290,7 +314,12 @@ export function eventRoutes(
     })
     .delete("/:eventId", async (c) => {
       const eventId = c.req.param("eventId");
-      await deleteEventWithCircles(getDb(), eventId);
+      try {
+        await deleteEventWithCircles(getDb(), eventId);
+      } catch (error) {
+        if (!(error instanceof ErrandAccepted)) throw error;
+        return c.json(ACCEPTED_ERROR, 422);
+      }
       await removeEventImages(imageDir(), eventId);
       return c.body(null, 204);
     })
@@ -300,7 +329,8 @@ export function eventRoutes(
     .route("/", imageRoutes(getDb, imageDir))
     .route("/", mapRoutes(getDb))
     .route("/", importRoutes(getDb, readPost))
-    .route("/", copyRoutes(getDb, imageDir));
+    .route("/", copyRoutes(getDb, imageDir))
+    .route("/", eventErrandRoutes(getDb));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

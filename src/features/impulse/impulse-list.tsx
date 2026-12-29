@@ -16,7 +16,7 @@ import type { Impulse } from "./api";
 import { impulsesInDay } from "./in-day";
 
 /** 選んだ開催日の突発購入。1件も無ければ何も出さない。 */
-export function ImpulseList({ event, exhibits, purchases, impulses }: Omit<LoadedEvent, "maps" | "readAt">) {
+export function ImpulseList({ event, exhibits, purchases, impulses }: Omit<LoadedEvent, "maps" | "errands" | "readAt">) {
   const day = useSelectedDay(event);
   const shown = impulsesInDay(impulses, event.days, day);
   if (shown.length === 0) return null;

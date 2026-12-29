@@ -1,4 +1,5 @@
 import type { InferRequestType, InferResponseType } from "hono/client";
+import { type Errand, loadErrands } from "@/features/errands/api";
 import { type EventDetail, loadEvent } from "@/features/events/api";
 import { refreshSaved } from "@/features/offline/saved-events";
 import { type Impulse, loadImpulses } from "@/features/impulse/api";
@@ -24,6 +25,8 @@ export type LoadedEvent = {
   impulses: Impulse[];
   /** 会場マップと、置いたピン。 */
   maps: VenueMap[];
+  /** 頼まれたお使い。返事待ちと、承諾したあとに取り消されたものも入る。 */
+  errands: Errand[];
   /** 読み始めた時刻(端末の時計)。 */
   readAt: number;
 };
@@ -40,21 +43,22 @@ export type CircleView = {
 /** 一覧の画面に要るものをまとめて読み、ダウンロード済みなら端末の内容も替える。イベントが見つからなければ null。 */
 export async function loadCircles(eventId: string): Promise<LoadedEvent | null> {
   const readAt = Date.now();
-  const [event, res, purchases, impulses, maps] = await Promise.all([
+  const [event, res, purchases, impulses, maps, errands] = await Promise.all([
     loadEvent(eventId),
     circlesApi.$get({ param: { eventId } }),
     loadPurchases(eventId),
     loadImpulses(eventId),
     loadMaps(eventId),
+    loadErrands(eventId),
   ]);
   // 端末への保存は待たない。失敗しても、画面には読んだ内容を出せる。
   const refresh = (data: LoadedEvent | null) => void refreshSaved(eventId, data).catch(() => {});
-  if (!event || !purchases || !impulses || !maps) {
+  if (!event || !purchases || !impulses || !maps || !errands) {
     refresh(null);
     return null;
   }
   if (!res.ok) throw new Error("サークルの一覧を読めない");
-  const data = { event, exhibits: await res.json(), purchases, impulses, maps, readAt };
+  const data = { event, exhibits: await res.json(), purchases, impulses, maps, errands, readAt };
   refresh(data);
   return data;
 }

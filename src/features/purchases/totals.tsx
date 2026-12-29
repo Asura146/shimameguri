@@ -2,6 +2,8 @@
 
 import { Card } from "@/components/ui/card";
 import type { ListedExhibit } from "@/features/circles/api";
+import type { Errand } from "@/features/errands/api";
+import { errandsInDay, isAccepted } from "@/features/errands/in-day";
 import type { EventDetail } from "@/features/events/api";
 import { formatYen } from "@/features/events/format";
 import { useSelectedDay } from "@/features/events/selected-day";
@@ -16,11 +18,13 @@ export function Totals({
   exhibits,
   purchases,
   impulses,
+  errands,
 }: {
   event: EventDetail;
   exhibits: ListedExhibit[];
   purchases: Purchase[];
   impulses: Impulse[];
+  errands: Errand[];
 }) {
   const day = useSelectedDay(event);
   const exhibitIds = new Set(exhibits.filter(({ dayId }) => !day || dayId === day.id).map(({ id }) => id));
@@ -28,6 +32,9 @@ export function Totals({
     purchases.filter(({ item }) => exhibitIds.has(item.exhibitId)),
     impulsesInDay(impulses, event.days, day),
   );
+  // 立替は後で返してもらうお金なので、自分の予定・支払済・予算とは分けて出す。
+  const accepted = errandsInDay(errands, event.days, day).filter(isAccepted);
+  const advance = summarize(accepted);
   // 1日だけのイベントでは、どちらか決めてあるほうの予算を出す。
   const budget = !day ? event.budget : event.days.length === 1 ? (day.budget ?? event.budget) : day.budget;
   return (
@@ -53,6 +60,16 @@ export function Totals({
           <div className="col-span-2 mt-1 flex gap-2 text-sm">
             <dt>予算</dt>
             <dd className="font-bold">{formatYen(budget)}</dd>
+          </div>
+        )}
+        {accepted.length > 0 && (
+          <div className="col-span-2 mt-1 border-t pt-2 text-sm">
+            <dt>立替(頼まれたお使い {accepted.length}件)</dt>
+            <dd className="font-bold">
+              予定 {formatYen(advance.planned)}・支払済 {formatYen(advance.paid)}
+            </dd>
+            {advance.unpriced > 0 && <dd>ほか価格未入力 {advance.unpriced}件</dd>}
+            {advance.unknownPaid > 0 && <dd>ほか支払額未入力 {advance.unknownPaid}件</dd>}
           </div>
         )}
       </dl>

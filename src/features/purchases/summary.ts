@@ -4,6 +4,10 @@ import type { Purchase } from "./api";
 type Counted = Pick<Purchase, "qty" | "status" | "paidAmount"> & { item: Pick<Purchase["item"], "price"> };
 type Ranked = Pick<Purchase, "priority" | "status"> & { item: Pick<Purchase["item"], "exhibitId"> };
 
+/** 自分で買いに行くものか。お使いを承諾した人がいる間は、その人に任せる。 */
+export const isMine = ({ errand }: { errand?: Pick<NonNullable<Purchase["errand"]>, "requestStatus"> | null }) =>
+  errand?.requestStatus !== "accepted";
+
 /** 予定の金額。価格が分からなければ null。 */
 export const plannedAmount = ({ qty, item }: Pick<Counted, "qty" | "item">) =>
   item.price === null ? null : item.price * qty;

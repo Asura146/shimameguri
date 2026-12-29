@@ -18,7 +18,7 @@ export function applyRecords<P extends PurchaseState & { id: string }>(purchases
 
 /** 購入状況と支払額を、端末に記録する。サーバへは syncRecords が送る。purchase は、画面に出しているもの。 */
 export async function addRecord(
-  { userId, eventId }: { userId: string; eventId: string },
+  { userId, eventId, isErrand = false }: { userId: string; eventId: string; isErrand?: boolean },
   { id, recordedAt, item }: Pick<Purchase, "id" | "recordedAt"> & { item: Pick<Purchase["item"], "title"> },
   change: PurchaseRecord,
 ) {
@@ -34,6 +34,7 @@ export async function addRecord(
       userId,
       eventId,
       purchaseId: id,
+      isErrand,
       title: item.title,
       recordedAt: new Date(now).toISOString(),
       seen,

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { type Auth, getAuth, type UserEnv } from "./auth";
 import { type Database, getDb } from "./db";
+import { errandRoutes } from "./errands";
 import { eventRoutes, eventTemplateRoutes } from "./events";
 import { groupRoutes, inviteRoutes } from "./groups";
 import { fetchPost } from "./oembed";
@@ -43,6 +44,7 @@ export function createApp(
       .route("/event-templates", eventTemplateRoutes(db))
       .route("/groups", groupRoutes(db))
       .route("/invites", inviteRoutes(db))
+      .route("/errands", errandRoutes(db))
       .route("/events", eventRoutes(db, imageDir, readPost))
   );
 }

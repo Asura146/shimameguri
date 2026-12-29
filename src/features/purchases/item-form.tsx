@@ -151,6 +151,11 @@ export function ItemForm({
         ))}
       </SelectField>
       <ImageField label="画像" field={image} eventId={event.id} />
+      {purchase?.errand?.requestStatus === "accepted" && (
+        <p className="text-sm break-words">
+          {purchase.errand.assignee.name}さんにお使いを頼んでいます。タイトル・価格・数量・開催日を変えると返事待ちに戻り、もう一度承諾してもらうことになります。
+        </p>
+      )}
       <FieldError>{error}</FieldError>
       {alreadyCreated && (
         <AlreadyCreated href={circleHref} linkText="サークルの画面で確かめる">

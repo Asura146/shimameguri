@@ -11,7 +11,10 @@ export type SavedEvent = { userId: string; eventId: string; savedAt: number; dat
 export type RecordEntry = PurchaseState & {
   userId: string;
   eventId: string;
+  /** 購入の ID。頼まれたお使いの記録では、お使いの ID。 */
   purchaseId: string;
+  /** 頼まれたお使いの記録か。送り先が変わる。 */
+  isErrand?: boolean;
   /** 同期できなかったときに、どれのことかを伝えるため。 */
   title: string;
   recordedAt: string;

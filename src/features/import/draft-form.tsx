@@ -353,6 +353,7 @@ export function DraftForm({
             return (
               <Card key={row.key} className="gap-3 px-4">
                 <ReadResult found={row.found} hasText={post.text !== ""} />
+                {event.days.length === 1 && <p className="text-sm">開催日: {formatDate(event.days[0].date)}</p>}
                 {event.days.length > 1 && (
                   <SelectField
                     label="開催日"

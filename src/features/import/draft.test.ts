@@ -76,6 +76,13 @@ describe("配置の初めの内容", () => {
   test("日付が食い違うときは、選んでいる日があっても選ばせる", () => {
     expect(places({ spaces: [found(null, ["日付が食い違う"])] }, "d2")).toEqual([["", "東ア-01a"]]);
   });
+  test("1日だけのイベントでは、日付が食い違ってもその日にし、食い違うことは残す", () => {
+    // 12/30 だけを登録したイベントに、「2日目」と書かれたポストを取り込んだとき。
+    const parsed = { spaces: [found(null, ["日付が食い違う"])], dates: [], warnings: [] };
+    expect(placesFrom(parsed, [days[1]], "d2", undefined)).toEqual([
+      { dayId: "d2", spaceRaw: "東ア-01a", found: { from: "text", reasons: ["日付が食い違う"] } },
+    ]);
+  });
   test("欠けたところがあっても、読み取れたところまで入れる", () => {
     expect(places({ spaces: [found("2026-12-29", [], { hall: "西1", block: "" })] })).toEqual([["d1", "西1 01a"]]);
     expect(places({ spaces: [found("2026-12-29", [], { hall: "" })] })).toEqual([["d1", "ア-01a"]]);

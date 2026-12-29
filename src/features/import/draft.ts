@@ -40,6 +40,7 @@ const roughSpace = (space: Space) => (space.block ? formatSpace(space) : formatS
 /**
  * 読み取った結果から、確認画面の初めの内容を作る。
  * 日が書かれていなければ、選んでいる開催日にしておく。食い違うときは決めずに選ばせる。
+ * 1日だけのイベントは、選ぶ欄が無いので、食い違うときもその日にする。食い違うことは reasons で伝える。
  */
 export function placesFrom(
   parsed: ParsedPost,
@@ -47,13 +48,14 @@ export function placesFrom(
   selectedDayId: string | undefined,
   circle: KnownCircle | undefined,
 ): PlaceDraft[] {
-  const dayOf = (date: string | null) => days.find((day) => day.date === date)?.id;
+  const onlyDayId = days.length === 1 ? days[0].id : undefined;
+  const dayOf = (date: string | null) => onlyDayId ?? days.find((day) => day.date === date)?.id;
   if (parsed.spaces.length === 0) {
     const written = parsed.dates.length === 1 ? dayOf(parsed.dates[0]) : undefined;
     // 画像だけを足すときに、配置の無い日を増やさないよう、登録済みの日を先に選ぶ。
     const known = circle?.exhibits.map(({ dayId }) => dayId) ?? [];
     const fallback = known.length === 0 || known.includes(selectedDayId ?? "") ? selectedDayId : known[0];
-    return [{ dayId: written ?? fallback ?? (days.length === 1 ? days[0].id : ""), spaceRaw: "", found: null }];
+    return [{ dayId: written ?? fallback ?? onlyDayId ?? "", spaceRaw: "", found: null }];
   }
   const used = new Set(parsed.spaces.map(({ date }) => dayOf(date)));
   return parsed.spaces.map(({ date, space, from, reasons }) => {

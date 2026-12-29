@@ -1,4 +1,5 @@
 import { readCurrentUser } from "@/features/auth/current-user";
+import { recordErrand } from "@/features/errands/api";
 import { uploadImage } from "@/features/images/api";
 import { sendImpulse } from "@/features/impulse/api";
 import { recordPurchase } from "@/features/purchases/api";
@@ -32,14 +33,20 @@ async function settle(entry: RecordEntry, sent: Extract<Sent, { result: "saved" 
     await db.records.put(synced);
     const saved = await db.events.get([entry.userId, entry.eventId]);
     if (saved) {
-      const purchases = applyRecords(saved.data.purchases, [synced]);
-      await db.events.put({ ...saved, data: { ...saved.data, purchases } });
+      const data = savedData(saved);
+      const purchases = applyRecords(data.purchases, [synced]);
+      const errands = applyRecords(data.errands, [synced]);
+      await db.events.put({ ...saved, data: { ...data, purchases, errands } });
     }
   });
 }
 
 /** 同期待ちの記録を、記録した順に送る。通信できないかログインが切れていたら、残りは次の機会に送る。 */
-export async function sendWaiting(userId: string, send: typeof recordPurchase = recordPurchase) {
+export async function sendWaiting(
+  userId: string,
+  send: typeof recordPurchase = recordPurchase,
+  sendErrand: typeof recordErrand = recordErrand,
+) {
   await db.records
     .where("[userId+state]")
     .equals([userId, "synced"])
@@ -48,7 +55,8 @@ export async function sendWaiting(userId: string, send: typeof recordPurchase = 
   const waiting = await db.records.where("[userId+state]").equals([userId, "waiting"]).sortBy("recordedAt");
   for (const entry of waiting) {
     const { status, paidAmount, recordedAt, seen } = entry;
-    const sent = await send(entry.eventId, entry.purchaseId, { status, paidAmount, recordedAt, seen });
+    const json = { status, paidAmount, recordedAt, seen };
+    const sent = await (entry.isErrand ? sendErrand(entry.purchaseId, json) : send(entry.eventId, entry.purchaseId, json));
     if (sent.result === "failed") return;
     await settle(entry, sent);
   }

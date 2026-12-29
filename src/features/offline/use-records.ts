@@ -48,13 +48,15 @@ function withRecords<T extends { purchases: Purchase[] }>(state: State<T>, recor
 /** イベントのサークルと購入。圏外では保存した内容を使い、この端末での記録を重ねる。 */
 export function useCircles(eventId: string): { state: State<LoadedEvent>; retry: () => void } {
   const { state, retry } = useLoad(loadCircles, eventId, readSavedCircles);
-  const shown = withRecords(state, useRecords());
+  const records = useRecords();
+  const shown = withRecords(state, records);
   const entries = useImpulseEntries();
   const photos = usePhotoEntries();
   if (shown.status !== "ready") return { state: shown, retry };
-  if (!entries || !photos) return { state: { status: "loading" }, retry };
+  if (!entries || !photos || !records) return { state: { status: "loading" }, retry };
   const inEvent = entries.filter((entry) => entry.eventId === eventId);
-  return { state: { ...shown, data: applyPhotos(applyImpulses(shown.data, inEvent), photos) }, retry };
+  const data = { ...shown.data, errands: applyRecords(shown.data.errands, records) };
+  return { state: { ...shown, data: applyPhotos(applyImpulses(data, inEvent), photos) }, retry };
 }
 
 /** サークル1つと、その購入。使い方は useCircles と同じ。 */

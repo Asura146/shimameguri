@@ -7,6 +7,8 @@ const purchaseApi = eventApi.purchases[":purchaseId"];
 
 /** 購入と、その頒布物。 */
 export type Purchase = InferResponseType<typeof eventApi.purchases.$get, 200>[number];
+/** 買うもの。自分の購入と、頼まれたお使いのどちらも入る。 */
+export type Buying = Omit<Purchase, "assigneeId" | "updatedAt" | "errand" | "item"> & { item: Omit<Purchase["item"], "version"> };
 type RecordInput = InferRequestType<typeof purchaseApi.$put>["json"];
 /** 画面で記録する部分。 */
 export type PurchaseRecord = Pick<RecordInput, "status" | "paidAmount">;
@@ -35,7 +37,7 @@ export const deleteItem = (eventId: string, itemId: string) =>
   remove("頒布物", () => itemApi.$delete({ param: { eventId, itemId } }));
 
 /** rejected は、送り直しても通らないこと。failed は、通信できないかログインが切れていて、後で送り直せること。 */
-type Sent =
+export type Sent =
   | { result: "saved"; saved: PurchaseRecord & { recordedAt: string } }
   | { result: "rejected" }
   | { result: "failed" };

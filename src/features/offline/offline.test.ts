@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { LoadedEvent } from "@/features/circles/api";
+import type { Errand, recordErrand } from "@/features/errands/api";
 import type { sendImpulse } from "@/features/impulse/api";
 import type { recordPurchase } from "@/features/purchases/api";
 import { db } from "./db";
@@ -31,6 +32,7 @@ const loaded = (purchases = [purchase("p1"), purchase("p2")]) =>
     purchases,
     impulses: [],
     maps: [],
+    errands: [],
     readAt: Date.now(),
   }) as unknown as LoadedEvent;
 
@@ -215,6 +217,7 @@ test("前の版で保存した、突発購入の無い内容も読める", async
   const { event, exhibits, purchases } = loaded();
   await db.events.put({ ...me, savedAt: 0, data: { event, exhibits, purchases } as LoadedEvent });
   expect((await readSavedCircles("e1"))!.impulses).toEqual([]);
+  expect((await readSavedCircles("e1"))!.errands).toEqual([]);
   // 共有ができる前は、開けるのは持ち主だけだった。
   expect((await readSavedCircles("e1"))!.event).toMatchObject({ role: "owner", shared: null });
   await addImpulse(me, snack);
@@ -315,6 +318,46 @@ test("会場マップは全ページを原寸で、ほかの画像より先に�
   expect(await savedKeys()).toContain("p2/full");
   // サークルの画面からも、マップの位置へ行ける。
   expect((await readSavedCircle("e1/c1"))!.maps).toEqual(data.maps);
+});
+
+const asked = (changes: Partial<Errand> = {}) =>
+  ({
+    ...purchase("er1", { item: { id: "i9", exhibitId: "ex9", title: "頼まれた本", imageId: "asked-item" } }),
+    eventId: "e9",
+    requestStatus: "accepted",
+    menuImageIds: ["asked-menu"],
+    ...changes,
+  }) as unknown as Errand;
+
+test("お使いは圏外で記録でき、通信が戻るとお使いの ID で送って、保存した内容にも残る", async () => {
+  await saveEvent("u1", { ...loaded(), errands: [asked()] });
+  await addRecord({ ...me, isErrand: true }, asked(), bought);
+  expect(applyRecords([asked()], [(await entry("er1"))!])[0]).toMatchObject(bought);
+
+  const send = accept();
+  const sendErrand = vi.fn<typeof recordErrand>(async (_id, { status, paidAmount, recordedAt }) => ({
+    result: "saved",
+    saved: { status, paidAmount, recordedAt },
+  }));
+  await sendWaiting("u1", send, sendErrand);
+  expect(send).not.toHaveBeenCalled();
+  expect(sendErrand).toHaveBeenCalledExactlyOnceWith("er1", expect.objectContaining(bought));
+  const saved = (await readSavedCircles("e1"))!;
+  expect(saved.errands).toMatchObject([bought]);
+  expect(saved.purchases.every(({ status }) => status === "planned")).toBe(true);
+});
+
+test("承諾したお使いの画像は、依頼者のイベントから読んで保存する。返事待ちのものは読まない", async () => {
+  const waiting = asked({ id: "er2", requestStatus: "pending", menuImageIds: ["waiting-menu"] });
+  const data = { ...loaded([]), errands: [asked(), waiting] };
+  await saveEvent("u1", data);
+  const fetchOne = serve();
+  expect(await saveImages("u1", data, nothing, fetchOne)).toBe(0);
+  expect(new Set(fetchOne.mock.calls.map(([eventId]) => eventId))).toEqual(new Set(["e9"]));
+  expect(await savedKeys()).toEqual(["asked-item/full", "asked-item/thumb", "asked-menu/full", "asked-menu/thumb"]);
+  // もう一度保存しても、読み直さない。
+  await saveImages("u1", data, nothing, fetchOne);
+  expect(fetchOne).toHaveBeenCalledTimes(4);
 });
 
 test("途中で圏外になったら残りの枚数を返し、次は続きから読む", async () => {

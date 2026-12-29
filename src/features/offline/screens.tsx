@@ -1,8 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 import { CirclePage } from "@/features/circles/circle-detail";
-import { EventBackLink } from "@/features/circles/circle-editor";
 import { EventHome } from "@/features/events/event-home";
-import { EventHomeBackLink } from "@/features/groups/event-back-link";
+import { EventChildBackLink, EventHomeBackLink } from "@/features/groups/event-back-link";
 import { ImpulsePage, TodayBackLink } from "@/features/impulse/impulse-page";
 import { MapPage } from "@/features/maps/map-page";
 import { PurchaseListPage } from "@/features/purchases/purchase-list";
@@ -27,19 +26,19 @@ export const EventScreen = () => (
 );
 
 export const CircleScreen = () => (
-  <Screen back={<EventBackLink />}>
+  <Screen back={<EventChildBackLink />}>
     <CirclePage />
   </Screen>
 );
 
 export const TodayScreen = () => (
-  <Screen back={<EventBackLink />} title="当日リスト">
+  <Screen back={<EventChildBackLink />} title="当日リスト">
     <TodayListPage />
   </Screen>
 );
 
 export const PurchasesScreen = () => (
-  <Screen back={<EventBackLink />} title="購入リスト">
+  <Screen back={<EventChildBackLink />} title="購入リスト">
     <PurchaseListPage />
   </Screen>
 );
@@ -51,7 +50,7 @@ export const ImpulseScreen = () => (
 );
 
 export const MapScreen = () => (
-  <Screen back={<EventBackLink />} title="マップ">
+  <Screen back={<EventChildBackLink />} title="マップ">
     <MapPage />
   </Screen>
 );

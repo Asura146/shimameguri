@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CircleList, type Filter, NO_FILTER } from "@/features/circles/circle-list";
+import { countWaiting } from "@/features/errands/in-day";
 import { DownloadCard } from "@/features/offline/download-card";
 import { useCircles } from "@/features/offline/use-records";
 import { Totals } from "@/features/purchases/totals";
@@ -27,7 +28,7 @@ export function EventHome() {
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
   const { event, exhibits, purchases, impulses, errands } = state.data;
   const editable = canEdit(event.role);
-  const waiting = errands.filter(({ requestStatus }) => requestStatus === "pending").length;
+  const waiting = countWaiting(errands);
   // グループを使っていない人には、お使いへの入口を出さない。
   const hasErrands = editable && (event.inGroup || errands.length > 0 || purchases.some(({ errand }) => errand));
   return (

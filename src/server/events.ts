@@ -21,6 +21,7 @@ import { impulseRoutes } from "./impulses";
 import { mapRoutes } from "./maps";
 import type { fetchPost } from "./oembed";
 import { purchaseRoutes } from "./purchases";
+import { eventSettlementRoutes } from "./settlements";
 import { INVALID, validJson } from "./valid-json";
 
 const budget = z.int().min(0).max(BUDGET_MAX).nullable();
@@ -330,7 +331,8 @@ export function eventRoutes(
     .route("/", mapRoutes(getDb))
     .route("/", importRoutes(getDb, readPost))
     .route("/", copyRoutes(getDb, imageDir))
-    .route("/", eventErrandRoutes(getDb));
+    .route("/", eventErrandRoutes(getDb))
+    .route("/", eventSettlementRoutes(getDb));
 }
 
 export function eventTemplateRoutes(getDb: () => Database) {

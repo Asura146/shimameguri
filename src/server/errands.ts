@@ -27,6 +27,7 @@ import { CANDIDATE_REASONS, ERRAND_FALLBACKS, ERRANDS_AT_ONCE_MAX } from "./erra
 import { BUDGET_MAX } from "./event-rules";
 import { canEdit } from "./group-rules";
 import { QTY_MAX } from "./item-rules";
+import { logPayment } from "./payments";
 import { recordInput } from "./record-input";
 import { resolveRecord } from "./record-rules";
 import { INVALID, validJson } from "./valid-json";
@@ -575,6 +576,7 @@ export function errandRoutes(getDb: () => Database) {
             if (!next) return saved;
             const values = { ...next, recordedAt: new Date(next.recordedAt) };
             await tx.update(purchases).set(values).where(eq(purchases.id, purchase.id));
+            await logPayment(tx, errand, purchase.itemId, saved, values);
             if (next.status !== "bought") await tx.update(errands).set({ handedOver: false }).where(eq(errands.id, errand.id));
             return values;
           }
@@ -599,6 +601,8 @@ export function errandRoutes(getDb: () => Database) {
             .update(errands)
             .set({ status: "accepted", purchaseId, acceptedAt: new Date() })
             .where(eq(errands.id, errand.id));
+          // ここまでは、この人の立替に数えていなかった。
+          await logPayment(tx, errand, purchase.itemId, { status: "planned", paidAmount: null }, values);
           return values;
         });
         if (result === "missing") return c.json(NOT_FOUND, 404);

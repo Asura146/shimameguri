@@ -26,7 +26,7 @@ const IN_USE: Record<string, string> = {
 };
 
 const HAS_ERRAND =
-  "承諾済みのお使いがあるので、削除できません。買う前のものは、お使いの画面で取り消すと削除できます。購入済のものは、立替の記録として残ります";
+  "承諾済みのお使いか、精算していない立替があるので、削除できません。買う前のものは、お使いの画面で取り消すと削除できます。購入済のものは、立替の記録として残ります";
 
 /** target は「イベント」など、保存や削除をするもの。 */
 function errorFor(status: number, target: string, action: string) {

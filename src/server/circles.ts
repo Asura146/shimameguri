@@ -7,6 +7,7 @@ import { AUTHORS_MAX, CIRCLE_NAME_MAX, SPACE_MAX, VISIT_ORDER_MAX, X_HANDLE } fr
 import type { Database } from "./db";
 import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits, images, items, menuImages } from "./db/schema";
 import { ACCEPTED_ERROR, askAgain, ErrandAccepted, leaveAssigned, refuseAccepted } from "./errand-changes";
+import { refuseUnsettled } from "./payments";
 import { DAYS_MAX, MEMO_MAX } from "./event-rules";
 import { canEdit, type EventRole } from "./group-rules";
 import { INVALID, validJson } from "./valid-json";
@@ -209,13 +210,14 @@ async function deleteUnused(tx: Database, circleIds: string[]) {
     );
 }
 
-/** イベントを、そのサークルごと消す。頼んだか頼まれたお使いで承諾済みのものがあれば、ErrandAccepted を投げる。 */
+/** イベントを、そのサークルごと消す。頼んだか頼まれたお使いで、承諾済みのものか精算の残りがあれば、ErrandAccepted を投げる。 */
 export async function deleteEventWithCircles(db: Database, eventId: string) {
   await db.transaction(async (tx) => {
     // 先にロックし、消している間にサークルが足されて取り残されるのを防ぐ。
     await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for("update");
     await refuseAccepted(tx, eq(exhibits.eventId, eventId));
     await leaveAssigned(tx, eventId);
+    await refuseUnsettled(tx, eventId);
     const rows = await tx
       .selectDistinct({ id: exhibits.circleId })
       .from(exhibits)

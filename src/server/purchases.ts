@@ -1,11 +1,14 @@
-import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
-import type { UserEnv } from "./auth";
+import type { EventEnv } from "./auth";
 import type { Database } from "./db";
-import { exhibits, items, purchases } from "./db/schema";
-import { BUDGET_MAX } from "./event-rules";
-import { ITEM_KINDS, ITEM_TITLE_MAX, PRICE_MAX, PRIORITIES, PURCHASE_STATUSES, QTY_MAX } from "./item-rules";
+import { errands, exhibits, items, purchases } from "./db/schema";
+import { ACCEPTED_ERROR, askAgain, BOUGHT_ERROR, ErrandAccepted, ErrandBought, isActive, refuseAccepted } from "./errand-changes";
+import { errandsOf } from "./errands";
+import { canEdit } from "./group-rules";
+import { ITEM_KINDS, ITEM_TITLE_MAX, PRICE_MAX, PRIORITIES, QTY_MAX } from "./item-rules";
+import { recordInput } from "./record-input";
 import { resolveRecord } from "./record-rules";
 import { INVALID, validJson } from "./valid-json";
 
@@ -28,19 +31,9 @@ const itemValues = z.object({
 const createInput = itemValues.extend({ id: z.uuid(), purchaseId: z.uuid() });
 const updateInput = itemValues.extend({ version: z.int() });
 
-const recordInput = z
-  .object({
-    status: z.enum(PURCHASE_STATUSES),
-    /** 払った合計。買っていないのに支払額だけが残らないようにする。 */
-    paidAmount: z.int().min(0).max(BUDGET_MAX).nullable(),
-    /** 端末で記録した日時と、そのとき知っていた記録の日時。使い方は record-rules.ts を見る。 */
-    recordedAt: z.iso.datetime(),
-    seen: z.array(z.iso.datetime()).max(1000),
-  })
-  .refine(({ status, paidAmount }) => status === "bought" || paidAmount === null);
-
 const ITEM_NOT_FOUND = { error: "頒布物が見つかりません" };
 const PURCHASE_NOT_FOUND = { error: "購入が見つかりません" };
+const IN_ERRAND = { error: "お使いを承諾した人がいます。自分で買うときは、先にお使いを取り消してください" };
 
 /** 保存を取り消すために投げる。 */
 class BadReference extends Error {}
@@ -90,8 +83,19 @@ export function purchaseRoutes(getDb: () => Database) {
     getDb().select({ id: exhibits.id }).from(exhibits).where(eq(exhibits.eventId, eventId));
 
   return (
-    new Hono<UserEnv>()
-      .get("/:eventId/purchases", async (c) => c.json(await readPurchases(getDb(), c.req.param("eventId"))))
+    new Hono<EventEnv>()
+      .get("/:eventId/purchases", async (c) => {
+        const db = getDb();
+        const rows = await readPurchases(db, c.req.param("eventId"));
+        // お使いの約束は2人の間のものなので、共有された人には見せない。
+        const errandOf = canEdit(c.get("role"))
+          ? await errandsOf(
+              db,
+              rows.map(({ id }) => id),
+            )
+          : () => null;
+        return c.json(rows.map((row) => ({ ...row, errand: errandOf(row.id) })));
+      })
       /**
        * 購入状況と支払額を記録する。圏外で記録したものは、通信が戻ってから届く。
        * ほかの端末の記録を残すこともあるので、保存されている内容を返す。
@@ -117,6 +121,12 @@ export function purchaseRoutes(getDb: () => Database) {
             .where(and(eq(purchases.id, purchaseId.data), inArray(purchases.itemId, eventItems)))
             .for("update");
           if (!saved) return null;
+          const [errand] = await tx
+            .select({ id: errands.id, status: errands.status })
+            .from(errands)
+            .where(and(eq(errands.purchaseId, purchaseId.data), isActive))
+            .for("update");
+          if (errand?.status === "accepted") return "errand";
           const next = resolveRecord(
             { ...saved, recordedAt: saved.recordedAt?.getTime() ?? null },
             { status, paidAmount, recordedAt: Date.parse(recordedAt), seen: seen.map((date) => Date.parse(date)) },
@@ -124,8 +134,13 @@ export function purchaseRoutes(getDb: () => Database) {
           if (!next) return saved;
           const values = { ...next, recordedAt: new Date(next.recordedAt) };
           await tx.update(purchases).set(values).where(eq(purchases.id, purchaseId.data));
+          // 返事を待たずに自分で済ませたので、頼むのをやめる。
+          if (errand && next.status !== "planned") {
+            await tx.update(errands).set({ status: "cancelled" }).where(eq(errands.id, errand.id));
+          }
           return values;
         });
+        if (result === "errand") return c.json(IN_ERRAND, 403);
         return result ? c.json({ id: purchaseId.data, ...result }) : c.json(PURCHASE_NOT_FOUND, 404);
       })
       /** 頒布物を、自分が買うものとして登録する。 */
@@ -179,17 +194,31 @@ export function purchaseRoutes(getDb: () => Database) {
         try {
           const saved = await db.transaction(async (tx) => {
             await lockExhibit(tx, eventId, values.exhibitId);
+            const [before] = await tx
+              .select({ title: items.title, price: items.price, exhibitId: items.exhibitId })
+              .from(items)
+              .where(isTarget)
+              .for("no key update");
+            const changed =
+              before !== undefined &&
+              (before.title !== values.title ||
+                before.price !== values.price ||
+                before.exhibitId !== values.exhibitId ||
+                (await tx.$count(purchases, and(eq(purchases.itemId, itemId.data), ne(purchases.qty, qty)))) > 0);
             const updated = await tx
               .update(items)
               .set({ ...values, version: sql`${items.version} + 1` })
               .where(and(isTarget, eq(items.version, version)))
               .returning({ id: items.id });
             if (updated.length === 0) return false;
+            // 優先度と種別は、頼んだ相手が買うものを変えないので、承諾はそのままにする。
+            if (changed) await askAgain(tx, eq(items.id, itemId.data));
             await tx.update(purchases).set({ qty, priority }).where(eq(purchases.itemId, itemId.data));
             return true;
           });
           if (!saved) return c.json({ error: "頒布物がほかの端末で変わっています。開き直してください" }, 409);
         } catch (error) {
+          if (error instanceof ErrandBought) return c.json(BOUGHT_ERROR, 422);
           if (!(error instanceof BadReference)) throw error;
           return c.json(INVALID, 400);
         }
@@ -198,11 +227,18 @@ export function purchaseRoutes(getDb: () => Database) {
       .delete("/:eventId/items/:itemId", async (c) => {
         const itemId = z.uuid().safeParse(c.req.param("itemId"));
         if (!itemId.success) return c.json(ITEM_NOT_FOUND, 404);
-        const deleted = await getDb()
-          .delete(items)
-          .where(and(eq(items.id, itemId.data), inArray(items.exhibitId, inEvent(c.req.param("eventId")))))
-          .returning({ id: items.id });
-        return deleted.length > 0 ? c.body(null, 204) : c.json(ITEM_NOT_FOUND, 404);
+        const isTarget = and(eq(items.id, itemId.data), inArray(items.exhibitId, inEvent(c.req.param("eventId"))));
+        try {
+          const deleted = await getDb().transaction(async (tx) => {
+            await tx.select({ id: items.id }).from(items).where(isTarget).for("update");
+            await refuseAccepted(tx, isTarget);
+            return tx.delete(items).where(isTarget).returning({ id: items.id });
+          });
+          return deleted.length > 0 ? c.body(null, 204) : c.json(ITEM_NOT_FOUND, 404);
+        } catch (error) {
+          if (!(error instanceof ErrandAccepted)) throw error;
+          return c.json(ACCEPTED_ERROR, 422);
+        }
       })
   );
 }

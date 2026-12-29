@@ -89,6 +89,7 @@ describe("作成と表示", () => {
       budget: 50000,
       version: 1,
       role: "owner",
+      inGroup: false,
       shared: null,
       template: {
         id: templateId,

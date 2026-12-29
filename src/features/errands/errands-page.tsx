@@ -17,7 +17,7 @@ import { DaySwitch } from "@/features/events/day-switch";
 import { useEventParams } from "@/features/events/event-params";
 import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
-import { useSelectedDay } from "@/features/events/selected-day";
+import { selectDay, useSelectedDay } from "@/features/events/selected-day";
 import { discardLoaded } from "@/features/events/use-load";
 import { loadGroup } from "@/features/groups/api";
 import { Thumbnail } from "@/features/images/thumbnail";
@@ -42,7 +42,15 @@ export function ErrandsPage() {
   const { eventId } = useEventParams();
   const { state, retry } = useCircles(eventId);
   // 頼んだあとに開いたときは、頼んだほうを出す。
-  const wanted: Tab = useSearchParams().get("tab") === "requested" ? "requested" : "received";
+  const params = useSearchParams();
+  const wanted: Tab = params.get("tab") === "requested" ? "requested" : "received";
+  // 通知から開いたときは、そのお使いの開催日を選ぶ。あとで選び直した日が戻らないよう、URL からは消す。
+  const wantedDay = params.get("day");
+  useEffect(() => {
+    if (!wantedDay) return;
+    selectDay(eventId, wantedDay);
+    window.history.replaceState(null, "", "?tab=requested");
+  }, [eventId, wantedDay]);
   const [picked, setPicked] = useState<Tab | null>(null);
   // 画面を離れても状態は残るので、次に開いたときに選び直せるようにする。
   useEffect(() => () => setPicked(null), []);

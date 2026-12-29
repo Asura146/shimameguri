@@ -11,6 +11,7 @@ import { useSelectedDay } from "@/features/events/selected-day";
 import { EventImage } from "@/features/images/event-image";
 import type { Purchase } from "@/features/purchases/api";
 import { priorityRanks } from "@/features/purchases/summary";
+import { canEdit } from "@/server/group-rules";
 import type { ListedExhibit } from "./api";
 import { arrange, hallsOf, type SortKey } from "./arrange";
 import { SpaceText } from "./space-text";
@@ -45,12 +46,16 @@ export function CircleList({
 
   return (
     <>
-      <Link href={`/events/${event.id}/circles/new`} className={buttonVariants()}>
-        サークルを登録する
-      </Link>
-      <Link href={`/events/${event.id}/import`} className={buttonVariants({ variant: "outline" })}>
-        お品書きから取り込む
-      </Link>
+      {canEdit(event.role) && (
+        <>
+          <Link href={`/events/${event.id}/circles/new`} className={buttonVariants()}>
+            サークルを登録する
+          </Link>
+          <Link href={`/events/${event.id}/import`} className={buttonVariants({ variant: "outline" })}>
+            お品書きから取り込む
+          </Link>
+        </>
+      )}
       {inDays.length === 0 ? (
         <p>{day && event.days.length > 1 ? `${day.label}のサークルは、まだありません。` : "まだサークルがありません。"}</p>
       ) : (
@@ -69,7 +74,7 @@ export function CircleList({
               onChange={(change) => changeFilter({ sort: change.target.value as SortKey })}
             >
               <NativeSelectOption value="space">スペース順</NativeSelectOption>
-              <NativeSelectOption value="visit">巡回順</NativeSelectOption>
+              {canEdit(event.role) && <NativeSelectOption value="visit">巡回順</NativeSelectOption>}
               <NativeSelectOption value="priority">優先度順</NativeSelectOption>
             </SelectField>
             {halls.length > 0 && (

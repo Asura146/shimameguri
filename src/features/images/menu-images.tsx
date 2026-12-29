@@ -13,12 +13,15 @@ export function MenuImages({
   exhibitId,
   imageIds,
   circleName,
+  editable,
   reload,
 }: {
   eventId: string;
   exhibitId: string;
   imageIds: string[];
   circleName: string;
+  /** 追加と削除ができるか。 */
+  editable: boolean;
   /** 送ったあとに、サークルを読み直す。 */
   reload: () => void;
 }) {
@@ -51,6 +54,7 @@ export function MenuImages({
     else reload();
   };
 
+  if (!editable && imageIds.length === 0) return null;
   return (
     <div className="mt-2 flex flex-col gap-2">
       {imageIds.length > 0 && (
@@ -65,18 +69,20 @@ export function MenuImages({
                   alt={alt}
                   className="size-24"
                   actions={
-                    <>
-                      {/* 開いた画面の後ろに隠れるので、ここにも出す。 */}
-                      <FieldError>{error}</FieldError>
-                      <DeleteButton
-                        title="このお品書きを削除しますか?"
-                        description="元に戻せません。"
-                        disabled={busy}
-                        onDelete={() => remove(imageId)}
-                      >
-                        このお品書きを削除
-                      </DeleteButton>
-                    </>
+                    editable && (
+                      <>
+                        {/* 開いた画面の後ろに隠れるので、ここにも出す。 */}
+                        <FieldError>{error}</FieldError>
+                        <DeleteButton
+                          title="このお品書きを削除しますか?"
+                          description="元に戻せません。"
+                          disabled={busy}
+                          onDelete={() => remove(imageId)}
+                        >
+                          このお品書きを削除
+                        </DeleteButton>
+                      </>
+                    )
                   }
                 />
               </li>
@@ -84,9 +90,11 @@ export function MenuImages({
           })}
         </ul>
       )}
-      <PickButton multiple disabled={busy} onPick={add}>
-        {progress || "お品書きを追加"}
-      </PickButton>
+      {editable && (
+        <PickButton multiple disabled={busy} onPick={add}>
+          {progress || "お品書きを追加"}
+        </PickButton>
+      )}
       <FieldError>{error}</FieldError>
     </div>
   );

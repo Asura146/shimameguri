@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRememberGroup } from "@/features/groups/event-back-link";
 import { readSavedEvents } from "@/features/offline/saved-events";
 import { type EventSummary, loadEvents } from "./api";
 import { formatDates } from "./format";
@@ -12,6 +13,7 @@ import { useLoad } from "./use-load";
 /** hrefFor は、イベントを押したときに開く画面。 */
 export function EventList({ hrefFor = (eventId) => `/events/${eventId}` }: { hrefFor?: (eventId: string) => string }) {
   const { state, retry } = useLoad(loadEvents, undefined, readSavedEvents);
+  useRememberGroup(null);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
 
   const { upcoming, past } = groupEvents(state.data.events, state.data.today);

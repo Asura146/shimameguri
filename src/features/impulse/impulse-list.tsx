@@ -11,6 +11,7 @@ import { useSelectedDay } from "@/features/events/selected-day";
 import { Thumbnail } from "@/features/images/thumbnail";
 import { useImpulseEntries } from "@/features/offline/use-records";
 import { cn } from "@/lib/utils";
+import { canEdit } from "@/server/group-rules";
 import type { Impulse } from "./api";
 import { impulsesInDay } from "./in-day";
 
@@ -33,6 +34,7 @@ export function ImpulseList({ event, exhibits, purchases, impulses }: Omit<Loade
                 <ImpulseRow
                   eventId={event.id}
                   impulse={impulse}
+                  editable={canEdit(event.role)}
                   detail={
                     <>
                       {!day && event.days.length > 1 && <span className="block">{dayLabel}</span>}
@@ -58,10 +60,12 @@ export function ImpulseList({ event, exhibits, purchases, impulses }: Omit<Loade
 export function ImpulseRow({
   eventId,
   impulse,
+  editable,
   detail,
 }: {
   eventId: string;
   impulse: Impulse;
+  editable: boolean;
   detail?: ReactNode;
 }) {
   const { id, place, amount, imageId } = impulse;
@@ -78,13 +82,15 @@ export function ImpulseRow({
       {waiting ? (
         <span className="shrink-0 text-sm">同期待ち</span>
       ) : (
-        <Link
-          href={`/events/${eventId}/impulse/${id}`}
-          aria-label={`突発購入「${place}」を編集`}
-          className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2")}
-        >
-          編集
-        </Link>
+        editable && (
+          <Link
+            href={`/events/${eventId}/impulse/${id}`}
+            aria-label={`突発購入「${place}」を編集`}
+            className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2")}
+          >
+            編集
+          </Link>
+        )
       )}
     </div>
   );

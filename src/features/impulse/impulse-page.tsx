@@ -18,6 +18,7 @@ import { syncRecords } from "@/features/offline/sync";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
 import { PLACE_MAX } from "@/server/item-rules";
+import { canEdit } from "@/server/group-rules";
 import { ImpulseList } from "./impulse-list";
 import { readImpulseInput } from "./read-input";
 
@@ -35,7 +36,11 @@ export function ImpulsePage() {
     <>
       {state.stale && <StaleNotice retry={retry} />}
       <DaySwitch event={state.data.event} />
-      <ImpulseForm event={state.data.event} />
+      {canEdit(state.data.event.role) ? (
+        <ImpulseForm event={state.data.event} />
+      ) : (
+        <p>ほかの人のイベントなので、記録できません。</p>
+      )}
       <ImpulseList {...state.data} />
     </>
   );

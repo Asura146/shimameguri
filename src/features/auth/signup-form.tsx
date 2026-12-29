@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/server/account-rules";
+import { pageAfterLogin } from "@/features/groups/pending-invite";
 import { authClient } from "./client";
 import { saveCurrentUser } from "./current-user";
 import { useSkipIfLoggedIn } from "./use-skip-if-logged-in";
@@ -41,7 +42,7 @@ export function SignupForm() {
       .catch(() => null);
     if (result?.data) {
       saveCurrentUser(result.data.user);
-      router.replace("/");
+      router.replace(pageAfterLogin());
       return;
     }
     setSending(false);

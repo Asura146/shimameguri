@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import { type Auth, getAuth, type UserEnv } from "./auth";
 import { type Database, getDb } from "./db";
 import { eventRoutes, eventTemplateRoutes } from "./events";
+import { groupRoutes, inviteRoutes } from "./groups";
 import { fetchPost } from "./oembed";
 
 export function createApp(
@@ -40,6 +41,8 @@ export function createApp(
         return c.json({ id, name, email });
       })
       .route("/event-templates", eventTemplateRoutes(db))
+      .route("/groups", groupRoutes(db))
+      .route("/invites", inviteRoutes(db))
       .route("/events", eventRoutes(db, imageDir, readPost))
   );
 }

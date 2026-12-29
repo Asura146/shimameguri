@@ -24,6 +24,7 @@ import type { Purchase } from "@/features/purchases/api";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/purchases/labels";
 import { formatSpace } from "@/lib/parser/space";
 import { cn } from "@/lib/utils";
+import { canEdit } from "@/server/group-rules";
 import { deleteMap, deletePin, type Position, putPin, type VenueMap } from "./api";
 import { COLOR_BY, type ColorBy, LOOKS, pinLooks } from "./pin-look";
 import { applyPinChanges, mapsInDay, pagesOf, type PinChange, pinChange } from "./shown-maps";
@@ -67,6 +68,7 @@ function Maps({
   reload,
 }: LoadedEvent & { wanted: Wanted; reload: () => void }) {
   const day = useSelectedDay(event);
+  const editable = canEdit(event.role);
   const [changes, setChanges] = useState<PinChange[]>([]);
   const maps = mapsInDay(applyPinChanges(loaded, changes, readAt), day?.id ?? null);
   const pages = pagesOf(maps);
@@ -75,9 +77,9 @@ function Maps({
     () => wanted.pageId ?? pages.find(({ pins }) => pins.some((pin) => pin.exhibitId === wanted.exhibitId))?.imageId,
   );
   const [colorBy, setColorBy] = useState<ColorBy>("status");
-  const [selectedId, setSelectedId] = useState(wanted.place ? null : wanted.exhibitId);
+  const [selectedId, setSelectedId] = useState(wanted.place && editable ? null : wanted.exhibitId);
   /** 次に押した位置に、この配置のピンを置く。 */
-  const [placingId, setPlacingId] = useState(wanted.place ? wanted.exhibitId : null);
+  const [placingId, setPlacingId] = useState(wanted.place && editable ? wanted.exhibitId : null);
   const [point, setPoint] = useState<Position | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -121,7 +123,7 @@ function Maps({
     reload();
   };
 
-  const newMapLink = (
+  const newMapLink = editable && (
     <Link href={`/events/${event.id}/map/new`} className={cn(buttonVariants({ variant: page ? "outline" : "default" }))}>
       マップを登録する
     </Link>
@@ -169,7 +171,9 @@ function Maps({
             ? `「${nameOf(placing)}」の位置を押してください`
             : selected
               ? "マップを押すと、ピンの選択を解除します"
-              : "マップを押すと、そこにピンを置けます"}
+              : editable
+                ? "マップを押すと、そこにピンを置けます"
+                : "ピンを押すと、サークルが出ます"}
       </p>
       {placing && (
         <Button variant="outline" onClick={clear}>
@@ -198,6 +202,7 @@ function Maps({
                     event={event}
                     exhibit={selected}
                     purchases={purchases.filter(({ item }) => item.exhibitId === selected.id)}
+                    editable={editable}
                     disabled={sending}
                     onMove={() => {
                       clear();
@@ -221,7 +226,7 @@ function Maps({
             clear();
             return;
           }
-          if (!at) return;
+          if (!at || !editable) return;
           clear();
           setPoint(at);
         }}
@@ -252,6 +257,7 @@ function SelectedPin({
   event,
   exhibit,
   purchases,
+  editable,
   disabled,
   onMove,
   onRemove,
@@ -259,6 +265,8 @@ function SelectedPin({
   event: EventDetail;
   exhibit: ListedExhibit;
   purchases: Purchase[];
+  /** ピンを動かしたり外したりできるか。 */
+  editable: boolean;
   disabled: boolean;
   onMove: () => void;
   onRemove: () => void;
@@ -288,14 +296,16 @@ function SelectedPin({
       >
         サークルを開く
       </Link>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" disabled={disabled} onClick={onMove} className="px-1 text-sm">
-          位置を変える
-        </Button>
-        <Button variant="outline" disabled={disabled} onClick={onRemove} className="px-1 text-sm">
-          ピンを外す
-        </Button>
-      </div>
+      {editable && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" disabled={disabled} onClick={onMove} className="px-1 text-sm">
+            位置を変える
+          </Button>
+          <Button variant="outline" disabled={disabled} onClick={onRemove} className="px-1 text-sm">
+            ピンを外す
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -400,6 +410,7 @@ function Legend({ colorBy, change }: { colorBy: ColorBy; change: (colorBy: Color
 
 /** 登録したマップの一覧。編集と削除ができる。 */
 function MapList({ event, maps, reload }: { event: EventDetail; maps: VenueMap[]; reload: () => void }) {
+  const editable = canEdit(event.role);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   if (maps.length === 0) return null;
@@ -422,13 +433,15 @@ function MapList({ event, maps, reload }: { event: EventDetail; maps: VenueMap[]
             <Card className="gap-2 px-4">
               <div className="flex items-start justify-between gap-4">
                 <p className="min-w-0 font-bold break-words">{name}</p>
-                <Link
-                  href={`/events/${event.id}/map/${id}`}
-                  aria-label={`${name}を編集`}
-                  className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2.5")}
-                >
-                  編集
-                </Link>
+                {editable && (
+                  <Link
+                    href={`/events/${event.id}/map/${id}`}
+                    aria-label={`${name}を編集`}
+                    className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2.5")}
+                  >
+                    編集
+                  </Link>
+                )}
               </div>
               <p className="text-sm">
                 {event.days.length > 1 && `${event.days.find((day) => day.id === dayId)?.label ?? "全日共通"}・`}
@@ -439,14 +452,16 @@ function MapList({ event, maps, reload }: { event: EventDetail; maps: VenueMap[]
                   {pages.length}ページまでしか登録できていません。削除して、登録し直してください。
                 </p>
               )}
-              <DeleteButton
-                title={`マップ「${name}」を削除しますか?`}
-                description="このマップに置いたピンも消えます。元に戻せません。"
-                disabled={deleting}
-                onDelete={() => remove(id)}
-              >
-                このマップを削除
-              </DeleteButton>
+              {editable && (
+                <DeleteButton
+                  title={`マップ「${name}」を削除しますか?`}
+                  description="このマップに置いたピンも消えます。元に戻せません。"
+                  disabled={deleting}
+                  onDelete={() => remove(id)}
+                >
+                  このマップを削除
+                </DeleteButton>
+              )}
             </Card>
           </li>
         ))}

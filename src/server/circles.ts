@@ -2,11 +2,12 @@ import { and, asc, eq, inArray, notExists, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
 import { compareSpaces, parseSpace } from "@/lib/parser/space";
-import type { UserEnv } from "./auth";
+import type { EventEnv } from "./auth";
 import { AUTHORS_MAX, CIRCLE_NAME_MAX, SPACE_MAX, VISIT_ORDER_MAX, X_HANDLE } from "./circle-rules";
 import type { Database } from "./db";
 import { circleAuthors, circles, eventDays, events, eventTemplates, exhibits, images, items, menuImages } from "./db/schema";
 import { DAYS_MAX, MEMO_MAX } from "./event-rules";
+import { canEdit, type EventRole } from "./group-rules";
 import { INVALID, validJson } from "./valid-json";
 
 const isUnique = (values: string[]) => new Set(values).size === values.length;
@@ -100,7 +101,7 @@ async function saveAuthors(tx: Database, circleId: string, authors: z.infer<type
 }
 
 /** 4つの列を、分けられたときだけ入る space にまとめる。 */
-function withSpace<
+export function withSpace<
   T extends { hall: string | null; block: string | null; number: number | null; side: string | null },
 >({ hall, block, number, side, ...row }: T) {
   const parsed = hall !== null && block !== null && number !== null && side !== null;
@@ -133,6 +134,10 @@ async function readCircle(db: Database, eventId: string, circleId: string) {
     ? { ...circle, authors, exhibits: (await withMenus(db, rows)).map(withSpace) }
     : null;
 }
+
+/** 巡回順とメモは持ち主だけのものなので、共有された人には見せない。 */
+const hidePrivate = <T extends { visitOrder: number | null; memo: string }>(role: EventRole, row: T): T =>
+  canEdit(role) ? row : { ...row, visitOrder: null, memo: "" };
 
 /** 送られた内容が、保存済みのサークルと同じか。配置の順番は問わない。 */
 function isSame(saved: NonNullable<Awaited<ReturnType<typeof readCircle>>>, input: z.infer<typeof circleValues>) {
@@ -235,10 +240,10 @@ export async function reparseSpaces(tx: Database, eventId: string, templateId: s
   }
 }
 
-/** イベントのサークル。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
+/** イベントのサークル。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function circleRoutes(getDb: () => Database) {
   return (
-    new Hono<UserEnv>()
+    new Hono<EventEnv>()
       /** 配置を1件ずつ、開催日・ホール・ブロックの順に返す。2日出るサークルは2件になる。 */
       .get("/:eventId/circles", async (c) => {
         const db = getDb();
@@ -274,6 +279,7 @@ export function circleRoutes(getDb: () => Database) {
         return c.json(
           (await withMenus(db, rows))
             .map(withSpace)
+            .map((row) => hidePrivate(c.get("role"), row))
             .map((row) => ({ ...row, circle: { ...row.circle, authors: authorsOf(row.circle.id) } }))
             .toSorted(
               (a, b) =>
@@ -303,7 +309,8 @@ export function circleRoutes(getDb: () => Database) {
       .get("/:eventId/circles/:circleId", async (c) => {
         const circleId = z.uuid().safeParse(c.req.param("circleId"));
         const circle = circleId.success && (await readCircle(getDb(), c.req.param("eventId"), circleId.data));
-        return circle ? c.json(circle) : c.json(NOT_FOUND, 404);
+        if (!circle) return c.json(NOT_FOUND, 404);
+        return c.json({ ...circle, exhibits: circle.exhibits.map((row) => hidePrivate(c.get("role"), row)) });
       })
       .put("/:eventId/circles/:circleId", validJson(updateInput), async (c) => {
         const db = getDb();

@@ -22,10 +22,13 @@ export function PurchaseRow({
   eventId,
   circleId,
   purchase,
+  editable,
 }: {
   eventId: string;
   circleId: string;
   purchase: Purchase;
+  /** 編集と記録ができるか。 */
+  editable: boolean;
 }) {
   const { item, priority, status, paidAmount } = purchase;
   const { recording, error, setError, record } = useRecord(eventId, purchase);
@@ -50,32 +53,42 @@ export function PurchaseRow({
           <p className="text-sm">
             <AmountText purchase={purchase} />
           </p>
+          {!editable && (
+            <p className="text-sm font-bold">
+              {STATUS_LABELS[status]}
+              {status === "bought" && `(支払額 ${paidAmount === null ? "未入力" : formatYen(paidAmount)})`}
+            </p>
+          )}
         </div>
-        <Link
-          href={`/events/${eventId}/circles/${circleId}/items/${item.id}/edit`}
-          aria-label={`${item.title}を編集`}
-          className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2")}
-        >
-          編集
-        </Link>
+        {editable && (
+          <Link
+            href={`/events/${eventId}/circles/${circleId}/items/${item.id}/edit`}
+            aria-label={`${item.title}を編集`}
+            className={cn(buttonVariants({ variant: "link", size: "inline" }), "-my-2")}
+          >
+            編集
+          </Link>
+        )}
       </div>
-      <NativeSelect
-        aria-label={`${item.title}の購入状況`}
-        value={status}
-        disabled={recording}
-        onChange={(change) => {
-          const next = change.target.value as PurchaseRecord["status"];
-          // 支払額は予定の金額で埋めておき、違ったときだけ直してもらう。
-          record({ status: next, paidAmount: next === "bought" ? amount : null });
-        }}
-      >
-        {PURCHASE_STATUSES.map((value) => (
-          <NativeSelectOption key={value} value={value}>
-            {STATUS_LABELS[value]}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      {status === "bought" && (
+      {editable && (
+        <NativeSelect
+          aria-label={`${item.title}の購入状況`}
+          value={status}
+          disabled={recording}
+          onChange={(change) => {
+            const next = change.target.value as PurchaseRecord["status"];
+            // 支払額は予定の金額で埋めておき、違ったときだけ直してもらう。
+            record({ status: next, paidAmount: next === "bought" ? amount : null });
+          }}
+        >
+          {PURCHASE_STATUSES.map((value) => (
+            <NativeSelectOption key={value} value={value}>
+              {STATUS_LABELS[value]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      )}
+      {editable && status === "bought" && (
         // 記録した額が変わったら、入力欄もその額に作り直す。
         <form key={paidAmount} onSubmit={savePaid} className="flex items-end gap-2">
           <TextField

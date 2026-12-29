@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import type { EventDetail } from "@/features/events/api";
 import { useShowDay } from "@/features/events/selected-day";
 import { cn } from "@/lib/utils";
+import { canEdit } from "@/server/group-rules";
 import type { VenueMap } from "./api";
 import { mapsInDay, pagesOf } from "./shown-maps";
 
@@ -19,6 +20,7 @@ export function PinLinks({ event, exhibit, maps }: { event: EventDetail; exhibit
   const base = `/events/${event.id}/map?exhibit=${exhibit.id}`;
   const className = cn(buttonVariants({ variant: "outline" }));
   if (pinned.length === 0) {
+    if (!canEdit(event.role)) return null;
     return (
       <Link href={`${base}&place=1`} onClick={onClick} className={className}>
         マップにピンを置く

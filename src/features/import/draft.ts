@@ -2,6 +2,7 @@ import type { ListedExhibit } from "@/features/circles/api";
 import type { EventDetail } from "@/features/events/api";
 import { formatYen } from "@/features/events/format";
 import type { FoundSpace, ParsedPost } from "@/lib/parser/post";
+import { normalizeName } from "@/lib/normalize-name";
 import { formatSpace, parseSpace, type Space } from "@/lib/parser/space";
 
 /** 登録済みのサークルと、開催日ごとの配置。 */
@@ -19,8 +20,6 @@ export function groupCircles(exhibits: ListedExhibit[]): KnownCircle[] {
 
 /** 「しま@C109 2日目東ア01a」のような表示名から、後ろに付けた告知を除く。 */
 export const nameFrom = (authorName: string) => /^(.*?)\s*[@＠]/.exec(authorName)?.[1].trim() || authorName.trim();
-
-const normalizeName = (name: string) => name.normalize("NFKC").toLowerCase().replace(/\s/g, "");
 
 /** 投稿者のサークルを探す。X ID が合うものを先に、無ければ名前が同じものを選ぶ。 */
 export function findCircle(circles: KnownCircle[], { xHandle, authorName }: { xHandle: string; authorName: string }) {

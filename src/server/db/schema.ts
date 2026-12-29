@@ -108,7 +108,7 @@ export const events = pgTable(
   "events",
   {
     id: uuid().primaryKey().defaultRandom(),
-    /** 作った人。見てよいかどうかは、これではなく event_members で決める。 */
+    /** 作った人。見てよいかどうかは、これではなく event-access.ts で決める。 */
     ownerId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -142,7 +142,7 @@ export const eventDays = pgTable(
   (table) => [index().on(table.eventId)],
 );
 
-/** イベントを開ける人。ここに行が無い人には、イベントがあることも教えない。 */
+/** イベントの持ち主。開けるのは、この人と、グループで共有された人だけ(event-access.ts)。 */
 export const eventMembers = pgTable(
   "event_members",
   {
@@ -152,16 +152,72 @@ export const eventMembers = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** いまは作った人だけ。ほかの権限は招待と一緒に足す。 */
+    /** 持ち主だけ。ほかの人には、グループ(group_members)を通して見せる。 */
     role: text({ enum: ["owner"] }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.userId] }), index().on(table.userId)],
 );
 
+// --- グループ ---
+
+/** 即売会ごとに作る、リストを見せ合う仲間。 */
+export const groups = pgTable(
+  "groups",
+  {
+    /** 端末が決める。送り直しても、同じグループが2つできないようにする。 */
+    id: uuid().primaryKey(),
+    /** 作った人。招待と、メンバーを外すことができる。 */
+    ownerId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    createdAt,
+  },
+  (table) => [index().on(table.ownerId)],
+);
+
+/** グループに入っている人と、その人が共有しているイベント。作った人も入れる。 */
+export const groupMembers = pgTable(
+  "group_members",
+  {
+    groupId: uuid()
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 必ず本人のイベント。共有したあとに削除したら null になり、選び直すまで何も見せない。 */
+    eventId: uuid().references(() => events.id, { onDelete: "set null" }),
+    /** 参加した順に並べるために使う。 */
+    createdAt,
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.userId] }),
+    index().on(table.userId),
+    index().on(table.eventId),
+  ],
+);
+
+/** グループへの招待リンク。期限までは、何人でも使える。 */
+export const groupInvites = pgTable(
+  "group_invites",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    groupId: uuid()
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    /** リンクに入れる、推測できない文字列。知っている人は誰でも参加できるので、作った人にだけ見せる。 */
+    token: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt,
+  },
+  (table) => [index().on(table.groupId)],
+);
+
 // --- 画像 ---
 
 /**
- * 画像。中身は IMAGE_STORAGE_DIR に置き、見てよいかどうかはイベントのメンバーかどうかで決める。
+ * 画像。中身は IMAGE_STORAGE_DIR に置き、見てよいかどうかは、イベントを開けるかどうかで決める。
  * サークルのアイコン、お品書き、頒布物、突発購入、会場マップのページのどれか1つから使う。中身は書き換えず、替えるときは新しく作る。
  */
 export const images = pgTable(

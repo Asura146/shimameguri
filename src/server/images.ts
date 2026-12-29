@@ -94,7 +94,7 @@ async function attach(
 }
 
 /** イベントの持ち主が、作ったイベント全部で使っている量。 */
-async function ownerBytes(db: Database, eventId: string) {
+export async function ownerBytes(db: Database, eventId: string) {
   const owner = db.select({ id: events.ownerId }).from(events).where(eq(events.id, eventId));
   const [{ total }] = await db
     .select({ total: sum(images.bytes) })
@@ -104,7 +104,7 @@ async function ownerBytes(db: Database, eventId: string) {
   return Number(total ?? 0);
 }
 
-/** 画像。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
+/** 画像。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function imageRoutes(getDb: () => Database, imageDir: () => string | undefined) {
   const find = async (eventId: string, imageId: string) => {
     const id = z.uuid().safeParse(imageId);

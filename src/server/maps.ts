@@ -36,7 +36,7 @@ async function lockDay(tx: Database, eventId: string, dayId: string | null) {
   return day !== undefined;
 }
 
-/** 会場マップとピン。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
+/** 会場マップとピン。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function mapRoutes(getDb: () => Database) {
   return (
     new Hono<UserEnv>()

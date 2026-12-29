@@ -1,5 +1,6 @@
 import { hc } from "hono/client";
 import type { AppType } from "@/server/app";
+import { GROUP_MEMBERS_MAX, INVITES_MAX } from "@/server/group-rules";
 
 /** 会場では「つながっているのに返ってこない」ことが多いので、待つ時間に上限を付ける。 */
 const TIMEOUT = 15_000;
@@ -11,17 +12,26 @@ export const { api } = hc<AppType>("/", {
 
 const OFFLINE = "通信できません。電波のあるところで試してください";
 
+/** ほかのものとの関係で保存できないとき(422)の文。 */
+const IN_USE: Record<string, string> = {
+  イベント:
+    "外した開催日に、サークルか会場マップが登録されています。先にサークルの開催日を変えるか、サークルや会場マップを削除してください",
+  サークル:
+    "外した配置に、頒布物かお品書きが登録されています。先に頒布物の開催日を変えるか、頒布物とお品書きを削除してください",
+  グループ: `グループに入れるのは${GROUP_MEMBERS_MAX}人までです。グループを作った人に確かめてください`,
+  取り込み: "自分のイベントに、同じ日付の開催日がありません。先に開催日を追加してください",
+  招待リンク: `使える招待リンクは${INVITES_MAX}個までです。使わないものを取り消してください`,
+};
+
 /** target は「イベント」など、保存や削除をするもの。 */
 function errorFor(status: number, target: string, action: string) {
   const errors: Record<number, string> = {
     400: "入力した内容を確かめてください",
     401: "ログインが切れています。ログインし直してください",
+    403: "変更する権限がありません",
     404: `${target}が見つかりません。ほかの端末で消された可能性があります`,
     409: `${target}が、ほかの端末か前の保存で変わっています。画面を開き直してください`,
-    422:
-      target === "サークル"
-        ? "外した配置に、頒布物かお品書きが登録されています。先に頒布物の開催日を変えるか、頒布物とお品書きを削除してください"
-        : "外した開催日に、サークルか会場マップが登録されています。先にサークルの開催日を変えるか、サークルや会場マップを削除してください",
+    422: IN_USE[target] ?? IN_USE.イベント,
   };
   return errors[status] ?? `${action}できませんでした。時間をおいて試してください`;
 }
@@ -31,12 +41,12 @@ function errorFor(status: number, target: string, action: string) {
  * 会場の Wi-Fi のログイン画面や、途中のサーバのエラー画面で、端末の記録を失わないように見分ける。
  */
 export const isRefused = ({ headers, status }: { headers: Headers; status: number }) =>
-  [400, 404, 413].includes(status) && headers.get("Content-Type")?.includes("application/json") === true;
+  [400, 403, 404, 413].includes(status) && headers.get("Content-Type")?.includes("application/json") === true;
 
 /** status は、サーバから断られたときだけ入る。 */
 export type SaveResult = { id: string } | { error: string; status?: number };
 
-/** 404 などはメンバーかどうかの確認が返し、型には出てこないので、応答は広い型で受ける。 */
+/** 404 などは開いてよいかの確認が返し、型には出てこないので、応答は広い型で受ける。 */
 export async function save(target: string, request: () => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>): Promise<SaveResult> {
   try {
     const res = await request();

@@ -83,7 +83,7 @@ async function lockExhibit(tx: Database, eventId: string, exhibitId: string) {
   if (rows.length === 0) throw new BadReference();
 }
 
-/** イベントの頒布物と購入。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
+/** イベントの頒布物と購入。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function purchaseRoutes(getDb: () => Database) {
   /** このイベントの配置。ほかのイベントの頒布物に触れないよう、書き換えと削除の条件に必ず入れる。 */
   const inEvent = (eventId: string) =>

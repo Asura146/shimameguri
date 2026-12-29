@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./account-rules";
 import { type Database, getDb } from "./db";
 import * as schema from "./db/schema";
+import type { EventRole } from "./group-rules";
 import { userName } from "./users";
 
 const DAY = 60 * 60 * 24;
@@ -52,6 +53,9 @@ export type Auth = ReturnType<typeof createAuth>;
 
 /** ログインを確かめたあとの API で使える値。 */
 export type UserEnv = { Variables: { user: Auth["$Infer"]["Session"]["user"] } };
+
+/** イベントを開けると確かめたあとの API で使える値。 */
+export type EventEnv = { Variables: UserEnv["Variables"] & { role: EventRole } };
 
 let auth: Auth | undefined;
 

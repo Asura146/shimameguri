@@ -20,12 +20,15 @@ export function DeleteButton({
   description,
   disabled,
   onDelete,
+  action = "削除する",
   children,
 }: {
   title: string;
   description: string;
   disabled: boolean;
   onDelete: () => void;
+  /** 確認で押すボタンの文。 */
+  action?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -51,7 +54,7 @@ export function DeleteButton({
               onDelete();
             }}
           >
-            削除する
+            {action}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

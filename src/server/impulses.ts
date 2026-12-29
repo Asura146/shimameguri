@@ -83,7 +83,7 @@ async function lockItem(tx: Database, exhibitId: string, itemId: string) {
   return item;
 }
 
-/** 突発購入。メンバーかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
+/** 突発購入。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function impulseRoutes(getDb: () => Database) {
   const isTarget = (eventId: string, id: string) =>
     and(eq(purchases.id, id), eq(purchases.eventId, eventId), eq(purchases.source, "impulse"));

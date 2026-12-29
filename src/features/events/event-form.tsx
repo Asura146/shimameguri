@@ -197,7 +197,7 @@ export function EventForm({ templates, event: loaded }: { templates: EventTempla
       {event && (
         <DeleteButton
           title={`「${event.name}」を削除しますか?`}
-          description="元に戻せません。"
+          description="グループに共有していたら、グループの人からも見えなくなります。元に戻せません。"
           disabled={sending}
           onDelete={() => remove(event)}
         >

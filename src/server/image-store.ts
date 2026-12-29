@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import sharp from "sharp";
@@ -69,6 +69,23 @@ export async function writeImage(dir: string, eventId: string, imageId: string, 
       await rm(part, { force: true });
       throw error;
     }
+  }
+}
+
+type Stored = { eventId: string; imageId: string };
+
+/** 保存済みの画像を、別のイベントの画像として写す。元のファイルが無ければ false。 */
+export async function copyImage(dir: string, from: Stored, to: Stored) {
+  await mkdir(eventDir(dir, to.eventId), { recursive: true });
+  try {
+    for (const size of IMAGE_SIZES) {
+      await copyFile(filePath(dir, from.eventId, from.imageId, size), filePath(dir, to.eventId, to.imageId, size));
+    }
+    return true;
+  } catch (error) {
+    await removeImage(dir, to.eventId, to.imageId);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
   }
 }
 

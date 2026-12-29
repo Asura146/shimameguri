@@ -19,7 +19,7 @@ export type ItemValues = Omit<UpdateInput, "version">;
 /** イベントの購入をすべて読む。イベントが見つからなければ null。 */
 export async function loadPurchases(eventId: string): Promise<Purchase[] | null> {
   const res = await eventApi.purchases.$get({ param: { eventId } });
-  // メンバーかどうかの確認が返す 404 は、型には出てこない。
+  // 開いてよいかの確認が返す 404 は、型には出てこない。
   if ((res.status as number) === 404) return null;
   if (!res.ok) throw new Error("購入を読めない");
   return res.json();

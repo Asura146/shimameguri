@@ -8,9 +8,11 @@ import { applyImpulses, applyPhotos } from "./impulses";
 import { applyRecords } from "./records";
 import { saveImages } from "./saved-images";
 
-/** 前の版で保存したものには、突発購入(impulses と readAt)や画像の ID、会場マップが無い。 */
+/** 前の版で保存したものには、突発購入(impulses と readAt)や画像の ID、会場マップ、権限が無い。 */
 export const savedData = ({ data }: SavedEvent): LoadedEvent => ({
   ...data,
+  // 共有ができる前は、開けるのは持ち主だけだった。
+  event: { ...data.event, role: data.event.role ?? "owner", shared: data.event.shared ?? null },
   exhibits: data.exhibits.map((exhibit) => ({
     ...exhibit,
     menuImageIds: exhibit.menuImageIds ?? [],

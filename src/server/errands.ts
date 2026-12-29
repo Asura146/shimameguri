@@ -27,6 +27,7 @@ import { CANDIDATE_REASONS, ERRAND_FALLBACKS, ERRANDS_AT_ONCE_MAX } from "./erra
 import { BUDGET_MAX } from "./event-rules";
 import { canEdit } from "./group-rules";
 import { QTY_MAX } from "./item-rules";
+import type { Notify } from "./notifications";
 import { logPayment } from "./payments";
 import { recordInput } from "./record-input";
 import { resolveRecord } from "./record-rules";
@@ -469,7 +470,7 @@ async function endErrand(tx: Database, id: string, purchase: LockedPurchase, sta
 /**
  * 受託者の側の API。グループを抜けても使えるよう、グループではなくお使いから、できることを決める。
  */
-export function errandRoutes(getDb: () => Database) {
+export function errandRoutes(getDb: () => Database, notify: Notify) {
   /** お使いと、その購入をロックして読む。関係のない人には、あることも教えない。 */
   const lockErrand = async (tx: Database, id: string, userId: string) => {
     const [found] = await tx.select({ purchaseId: errands.purchaseId }).from(errands).where(eq(errands.id, id));
@@ -506,21 +507,20 @@ export function errandRoutes(getDb: () => Database) {
           const found = await lockErrand(tx, id.data, userId);
           if (!found?.isAssignee) return "missing";
           const { errand, purchase } = found;
-          // 応答が届かずに送り直したもの。
-          if (errand.version === version && errand.status === (accept ? "accepted" : "declined")) return "saved";
+          // 応答が届かずに送り直したもの。前に知らせてある。
+          if (errand.version === version && errand.status === (accept ? "accepted" : "declined")) return { itemIds: [] };
           const answerable = errand.status === "pending" || (!accept && errand.status === "accepted");
           if (errand.version !== version || !answerable) return "changed";
           if (!accept) {
             if (errand.status === "accepted" && purchase.status === "bought") return "bought";
             await endErrand(tx, errand.id, purchase, "declined");
-            return "saved";
-          }
-          await acceptErrand(tx, errand);
-          return "saved";
+          } else await acceptErrand(tx, errand);
+          return { itemIds: [purchase.itemId] };
         });
         if (result === "missing") return c.json(NOT_FOUND, 404);
         if (result === "changed") return c.json(CHANGED, 409);
         if (result === "bought") return c.json({ error: "購入済のお使いは辞退できません" }, 422);
+        notify(c.get("user").name, result.itemIds, accept ? { kind: "accepted" } : { kind: "declined" });
         return c.json({ id: id.data });
       })
       /** いくつかのお使いを、まとめて承諾する。1つでも内容が変わっていたら、どれも承諾しない。 */
@@ -532,7 +532,7 @@ export function errandRoutes(getDb: () => Database) {
           const found = await tx.select({ purchaseId: errands.purchaseId }).from(errands).where(mine);
           if (found.length < ids.length) return "missing";
           // 購入を、決まった順にまとめて先にロックする。理由は errand-changes.ts を見る。
-          await lockPurchases(
+          const locked = await lockPurchases(
             tx,
             inArray(
               purchases.id,
@@ -545,11 +545,14 @@ export function errandRoutes(getDb: () => Database) {
           const isReady = ({ id, status, version }: (typeof rows)[number]) =>
             version === versions.get(id) && (status === "pending" || status === "accepted");
           if (rows.length < ids.length || !rows.every(isReady)) return "changed";
-          for (const errand of rows) if (errand.status === "pending") await acceptErrand(tx, errand);
-          return "saved";
+          const pending = rows.filter(({ status }) => status === "pending");
+          for (const errand of pending) await acceptErrand(tx, errand);
+          const answered = new Set(pending.map(({ purchaseId }) => purchaseId));
+          return { itemIds: locked.filter((purchase) => answered.has(purchase.id)).map(({ itemId }) => itemId) };
         });
         if (result === "missing") return c.json(NOT_FOUND, 404);
         if (result === "changed") return c.json(CHANGED, 409);
+        notify(c.get("user").name, result.itemIds, { kind: "accepted" });
         return c.json({ id: ids[0] });
       })
       /**
@@ -573,12 +576,12 @@ export function errandRoutes(getDb: () => Database) {
               { ...saved, recordedAt: saved.recordedAt?.getTime() ?? null },
               { ...incoming, seen: seen.map((date) => Date.parse(date)) },
             );
-            if (!next) return saved;
+            if (!next) return { saved };
             const values = { ...next, recordedAt: new Date(next.recordedAt) };
             await tx.update(purchases).set(values).where(eq(purchases.id, purchase.id));
             await logPayment(tx, errand, purchase.itemId, saved, values);
             if (next.status !== "bought") await tx.update(errands).set({ handedOver: false }).where(eq(errands.id, errand.id));
-            return values;
+            return { saved: values, before: saved, itemId: purchase.itemId };
           }
 
           if (status !== "bought" || !errand.acceptedAt) return "refused";
@@ -602,12 +605,15 @@ export function errandRoutes(getDb: () => Database) {
             .set({ status: "accepted", purchaseId, acceptedAt: new Date() })
             .where(eq(errands.id, errand.id));
           // ここまでは、この人の立替に数えていなかった。
-          await logPayment(tx, errand, purchase.itemId, { status: "planned", paidAmount: null }, values);
-          return values;
+          const before = { status: "planned", paidAmount: null } as const;
+          await logPayment(tx, errand, purchase.itemId, before, values);
+          return { saved: values, before, itemId: purchase.itemId };
         });
         if (result === "missing") return c.json(NOT_FOUND, 404);
         if (result === "refused") return c.json(NOT_YOURS, 403);
-        return c.json({ id: id.data, ...result });
+        const { saved, before, itemId } = result;
+        if (before) notify(c.get("user").name, [itemId], { kind: "recorded", before, after: saved });
+        return c.json({ id: id.data, ...saved });
       })
       /** 受け渡しが済んだかを記録する。頼んだ人と買った人の、どちらからでもできる。 */
       .put("/:errandId/handover", validJson(z.object({ handedOver: z.boolean() })), async (c) => {

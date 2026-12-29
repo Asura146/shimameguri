@@ -5,7 +5,9 @@ import { type Database, getDb } from "./db";
 import { errandRoutes } from "./errands";
 import { eventRoutes, eventTemplateRoutes } from "./events";
 import { groupRoutes, inviteRoutes } from "./groups";
+import { createNotify, notificationRoutes } from "./notifications";
 import { fetchPost } from "./oembed";
+import { type SendPush, sendPush } from "./push";
 import { settlementRoutes } from "./settlements";
 
 export function createApp(
@@ -15,11 +17,14 @@ export function createApp(
   imageDir: () => string | undefined = () => process.env.IMAGE_STORAGE_DIR || undefined,
   /** X からポストを読む。テストで差し替える。 */
   readPost: typeof fetchPost = fetchPost,
+  /** 端末に通知を送る。テストで差し替える。 */
+  push: SendPush = sendPush,
 ) {
   const requireUser = createMiddleware<UserEnv>(async (c, next) => {
     const session = await auth().api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "ログインしてください" }, 401);
     c.set("user", session.user);
+    c.set("sessionId", session.session.id);
     await next();
   });
 
@@ -45,8 +50,9 @@ export function createApp(
       .route("/event-templates", eventTemplateRoutes(db))
       .route("/groups", groupRoutes(db))
       .route("/invites", inviteRoutes(db))
-      .route("/errands", errandRoutes(db))
+      .route("/errands", errandRoutes(db, createNotify(db, push)))
       .route("/settlements", settlementRoutes(db))
+      .route("/notifications", notificationRoutes(db, push))
       .route("/events", eventRoutes(db, imageDir, readPost))
   );
 }

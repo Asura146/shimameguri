@@ -52,7 +52,13 @@ export function createAuth(db: Database) {
 export type Auth = ReturnType<typeof createAuth>;
 
 /** ログインを確かめたあとの API で使える値。 */
-export type UserEnv = { Variables: { user: Auth["$Infer"]["Session"]["user"] } };
+export type UserEnv = {
+  Variables: {
+    user: Auth["$Infer"]["Session"]["user"];
+    /** ログインしている端末ごとに違う。 */
+    sessionId: string;
+  };
+};
 
 /** イベントを開けると確かめたあとの API で使える値。 */
 export type EventEnv = { Variables: UserEnv["Variables"] & { role: EventRole } };

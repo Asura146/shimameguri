@@ -4,9 +4,11 @@ import { NavigationRoute, Route, Serwist, type PrecacheEntry } from "serwist";
 import { saveShared, SHARE_PATH, SHARED_PAGE } from "@/features/import/shared";
 import { parseSavedPath, SAVED_PAGE } from "@/features/offline/saved-path";
 import { openData, openPage, TIMEOUT } from "./open-page";
+import { openFromNotification, readMessage } from "./push";
 
 /** 端末に保存するファイルの一覧。scripts/build-sw.mjs が埋め込む。 */
 declare const PRECACHE: PrecacheEntry[];
+declare const self: ServiceWorkerGlobalScope;
 
 const serwist = new Serwist({
   precacheEntries: PRECACHE,
@@ -52,3 +54,22 @@ serwist.registerRoute(
 );
 
 serwist.addEventListeners();
+
+// 通知が届いたら必ず出す。出さずに済ませると、ブラウザに通知の登録を消されることがある。
+self.addEventListener("push", (event) => {
+  const { title, body, url, tag } = readMessage(event.data?.text());
+  const options: NotificationOptions & { renotify: boolean } = {
+    body,
+    tag,
+    // 同じお使いの前の通知と置き換わるときも、音などで知らせる。
+    renotify: true,
+    icon: "/icons/icon-192.png",
+    data: url,
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openFromNotification(event.notification.data, self.clients, self.location.origin));
+});

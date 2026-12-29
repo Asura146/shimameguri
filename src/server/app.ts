@@ -6,6 +6,7 @@ import { errandRoutes } from "./errands";
 import { eventRoutes, eventTemplateRoutes } from "./events";
 import { groupRoutes, inviteRoutes } from "./groups";
 import { fetchPost } from "./oembed";
+import { settlementRoutes } from "./settlements";
 
 export function createApp(
   auth: () => Auth,
@@ -45,6 +46,7 @@ export function createApp(
       .route("/groups", groupRoutes(db))
       .route("/invites", inviteRoutes(db))
       .route("/errands", errandRoutes(db))
+      .route("/settlements", settlementRoutes(db))
       .route("/events", eventRoutes(db, imageDir, readPost))
   );
 }

@@ -75,7 +75,11 @@ export function ErrandsPage() {
           頼んだ
         </ToggleGroupItem>
       </ToggleGroup>
-      <SyncStatus />
+      <SyncStatus>
+        <Link href={`/events/${event.id}/settlements`} className={buttonVariants({ variant: "link", size: "inline" })}>
+          立替の精算
+        </Link>
+      </SyncStatus>
       {tab === "received" ? (
         <Received event={event} errands={errands} reload={reload} />
       ) : (

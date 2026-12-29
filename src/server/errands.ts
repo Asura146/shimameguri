@@ -23,7 +23,7 @@ import {
   users,
 } from "./db/schema";
 import { BOUGHT_ERROR, dropExtra, isActive, type LockedPurchase, lockPurchases } from "./errand-changes";
-import { CANDIDATE_REASONS, ERRAND_FALLBACKS } from "./errand-rules";
+import { CANDIDATE_REASONS, ERRAND_FALLBACKS, ERRANDS_AT_ONCE_MAX } from "./errand-rules";
 import { BUDGET_MAX } from "./event-rules";
 import { canEdit } from "./group-rules";
 import { QTY_MAX } from "./item-rules";
@@ -45,6 +45,15 @@ const requestInput = errandValues.extend({
   groupId: z.uuid(),
   assigneeId: z.uuid(),
 });
+const isUnique = (values: string[]) => new Set(values).size === values.length;
+/** まとめて頼むとき。相手と売切時の指示は、全部で同じにする。 */
+const batchInput = requestInput.pick({ groupId: true, assigneeId: true, fallback: true }).extend({
+  errands: z
+    .array(requestInput.pick({ id: true, purchaseId: true, qty: true, maxPrice: true }))
+    .min(1)
+    .max(ERRANDS_AT_ONCE_MAX)
+    .refine((rows) => isUnique(rows.map(({ id }) => id)) && isUnique(rows.map(({ purchaseId }) => purchaseId))),
+});
 /** version は、画面を開いたときのもの。 */
 const changeInput = errandValues.extend({ version: z.int() });
 const answerInput = z.object({ accept: z.boolean(), version: z.int() });
@@ -52,6 +61,13 @@ const answerInput = z.object({ accept: z.boolean(), version: z.int() });
 const NOT_FOUND = { error: "お使いが見つかりません" };
 const PURCHASE_NOT_FOUND = { error: "購入が見つかりません" };
 const CHANGED = { error: "お使いの内容が変わっています。開き直してください" };
+/** 頼めない理由ごとの応答。 */
+const REFUSALS = {
+  missing: { body: PURCHASE_NOT_FOUND, status: 404 },
+  busy: { body: CHANGED, status: 409 },
+  unavailable: { body: { error: "この人には頼めません。グループを抜けたか、参加する日が変わっています" }, status: 422 },
+  invalid: { body: INVALID, status: 400 },
+} as const;
 const NOT_YOURS = { error: "承諾していないお使いは記録できません" };
 
 /** 頒布物から、依頼者のイベントまでをつなぐ。 */
@@ -259,6 +275,16 @@ export function eventErrandRoutes(getDb: () => Database) {
     return errand ? { errand, purchase } : null;
   };
 
+  /** 頼む。断ったときだけ、その理由を返す。途中まで頼んだものは残さない。 */
+  const request = async (eventId: string, userId: string, input: z.infer<typeof batchInput>) => {
+    try {
+      await getDb().transaction((tx) => requestAll(tx, eventId, userId, input));
+    } catch (error) {
+      if (error instanceof Refused) return error.reason;
+      throw error;
+    }
+  };
+
   return (
     new Hono<EventEnv>()
       /** このイベントに届いたお使い。自分が頼んだものは、購入(/purchases)に付けて返す。 */
@@ -307,45 +333,18 @@ export function eventErrandRoutes(getDb: () => Database) {
       })
       /** お使いを頼む。 */
       .post("/:eventId/errands", validJson(requestInput), async (c) => {
-        const eventId = c.req.param("eventId");
-        const userId = c.get("user").id;
-        const { id, purchaseId, groupId, assigneeId, qty, maxPrice, fallback } = c.req.valid("json");
-        const result = await getDb().transaction(async (tx) => {
-          const [purchase] = await lockPurchases(tx, purchaseIn(eventId, purchaseId));
-          if (!purchase) return "missing";
-          // 応答が届かずに送り直したもの。
-          if ((await tx.$count(errands, and(eq(errands.id, id), eq(errands.purchaseId, purchaseId)))) > 0) return "saved";
-          const busy = await tx.$count(errands, and(eq(errands.purchaseId, purchaseId), isActive));
-          if (busy > 0 || purchase.status !== "planned") return "busy";
-          await tx
-            .select({ id: groupMembers.groupId })
-            .from(groupMembers)
-            .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
-            .for("share");
-          const [{ date }] = await tx
-            .select({ date: eventDays.date })
-            .from(items)
-            .innerJoin(exhibits, eq(exhibits.id, items.exhibitId))
-            .innerJoin(eventDays, eq(eventDays.id, exhibits.dayId))
-            .where(eq(items.id, purchase.itemId));
-          const member = (await membersGoing(tx, eventId, userId, date, true)).find(
-            (row) => row.groupId === groupId && row.userId === assigneeId,
-          );
-          if (!member) return "unavailable";
-          const created = await tx
-            .insert(errands)
-            .values({ id, purchaseId, groupId, assigneeId, assigneeEventId: member.eventId, maxPrice, fallback })
-            .onConflictDoNothing({ target: errands.id })
-            .returning({ id: errands.id });
-          if (created.length === 0) return "invalid";
-          await saveQty(tx, purchase, qty);
-          return "saved";
-        });
-        if (result === "missing") return c.json(PURCHASE_NOT_FOUND, 404);
-        if (result === "busy") return c.json(CHANGED, 409);
-        if (result === "unavailable") return c.json({ error: "この人には頼めません。グループを抜けたか、参加する日が変わっています" }, 422);
-        if (result === "invalid") return c.json(INVALID, 400);
-        return c.json({ id }, 201);
+        const { groupId, assigneeId, fallback, ...errand } = c.req.valid("json");
+        const input = { groupId, assigneeId, fallback, errands: [errand] };
+        const refused = await request(c.req.param("eventId"), c.get("user").id, input);
+        if (refused) return c.json(REFUSALS[refused].body, REFUSALS[refused].status);
+        return c.json({ id: errand.id }, 201);
+      })
+      /** いくつかの頒布物を、同じ人にまとめて頼む。1つでも頼めなければ、どれも頼まない。 */
+      .post("/:eventId/errands/batch", validJson(batchInput), async (c) => {
+        const input = c.req.valid("json");
+        const refused = await request(c.req.param("eventId"), c.get("user").id, input);
+        if (refused) return c.json(REFUSALS[refused].body, REFUSALS[refused].status);
+        return c.json({ id: input.errands[0].id }, 201);
       })
       /** 頼む内容を変える。承諾済みなら返事待ちに戻し、もう一度承諾してもらう。 */
       .put("/:eventId/errands/:errandId", validJson(changeInput), async (c) => {
@@ -390,6 +389,50 @@ export function eventErrandRoutes(getDb: () => Database) {
         return c.body(null, 204);
       })
   );
+}
+
+/** 頼めない。まとめて頼んだものを全部取り消すために投げる。 */
+class Refused extends Error {
+  constructor(readonly reason: keyof typeof REFUSALS) {
+    super(reason);
+  }
+}
+
+async function requestAll(tx: Database, eventId: string, userId: string, input: z.infer<typeof batchInput>) {
+  const { groupId, assigneeId, fallback } = input;
+  const purchaseIds = input.errands.map(({ purchaseId }) => purchaseId);
+  // 重なった依頼が互いに待ち合わないよう、購入は決まった順に、まとめて先にロックする。
+  const locked = await lockPurchases(tx, and(inArray(purchases.id, purchaseIds), eq(exhibits.eventId, eventId)));
+  if (locked.length < purchaseIds.length) throw new Refused("missing");
+  await tx
+    .select({ id: groupMembers.groupId })
+    .from(groupMembers)
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
+    .for("share");
+  for (const purchase of locked) {
+    const { id, qty, maxPrice } = input.errands.find(({ purchaseId }) => purchaseId === purchase.id)!;
+    // 応答が届かずに送り直したもの。
+    if ((await tx.$count(errands, and(eq(errands.id, id), eq(errands.purchaseId, purchase.id)))) > 0) continue;
+    const busy = await tx.$count(errands, and(eq(errands.purchaseId, purchase.id), isActive));
+    if (busy > 0 || purchase.status !== "planned") throw new Refused("busy");
+    const [{ date }] = await tx
+      .select({ date: eventDays.date })
+      .from(items)
+      .innerJoin(exhibits, eq(exhibits.id, items.exhibitId))
+      .innerJoin(eventDays, eq(eventDays.id, exhibits.dayId))
+      .where(eq(items.id, purchase.itemId));
+    const member = (await membersGoing(tx, eventId, userId, date, true)).find(
+      (row) => row.groupId === groupId && row.userId === assigneeId,
+    );
+    if (!member) throw new Refused("unavailable");
+    const created = await tx
+      .insert(errands)
+      .values({ id, purchaseId: purchase.id, groupId, assigneeId, assigneeEventId: member.eventId, maxPrice, fallback })
+      .onConflictDoNothing({ target: errands.id })
+      .returning({ id: errands.id });
+    if (created.length === 0) throw new Refused("invalid");
+    await saveQty(tx, purchase, qty);
+  }
 }
 
 /** 数量は頒布物の編集でも変えられるので、変えたら頒布物の version も進める。 */

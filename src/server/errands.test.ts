@@ -156,6 +156,48 @@ describe("頼む相手の候補", () => {
   });
 });
 
+describe("まとめて頼む", () => {
+  const row = (purchaseId: string, qty = 1) => ({ id: crypto.randomUUID(), purchaseId, qty, maxPrice: 500 });
+  const batch = (errands: object[], to = friend, user = owner) =>
+    send(user, "POST", `${mine.path}/errands/batch`, { groupId: group, assigneeId: to.id, fallback: "contact", errands });
+
+  test("同じ人に全部頼み、1つずつ返事ができる。送り直しても増えない", async () => {
+    const second = await addItem(owner, mine, circle.exhibitId);
+    const errands = [row(item.purchaseId, 3), row(second.purchaseId)];
+    expect((await batch(errands)).status).toBe(201);
+    expect((await batch(errands)).status).toBe(201);
+    expect(await received()).toHaveLength(2);
+    expect((await answer(errands[0].id, true)).status).toBe(200);
+    expect((await answer(errands[1].id, false)).status).toBe(200);
+    const saved: { id: string }[] = await purchases();
+    expect(saved.find(({ id }) => id === item.purchaseId)).toMatchObject({ qty: 3, errand: { requestStatus: "accepted", maxPrice: 500, fallback: "contact" } });
+    expect(saved.find(({ id }) => id === second.purchaseId)).toMatchObject({ qty: 1, errand: { requestStatus: "declined" } });
+  });
+
+  test("1つでも頼めなければ、どれも頼まず、数量も変えない", async () => {
+    const second = await addItem(owner, mine, circle.exhibitId);
+    const otherDay = await addItem(owner, mine, (await addCircle(owner, mine, "2日目の店", "", 1)).exhibitId);
+    const oneDay = await createEvent(friend, [DAYS[0]]);
+    await send(friend, "PUT", `/groups/${group}/share`, { eventId: oneDay.id });
+    // その日に参加しない人が混ざる。
+    expect((await batch([row(second.purchaseId, 5), row(otherDay.purchaseId, 5)])).status).toBe(422);
+    // ほかの人のイベントの購入が混ざる。
+    const foreign = await addItem(third, others, (await addCircle(third, others, "よその店")).exhibitId);
+    expect((await batch([row(second.purchaseId, 5), row(foreign.purchaseId)])).status).toBe(404);
+    // もう頼んだものが混ざる。
+    expect((await request(third)).status).toBe(201);
+    expect((await batch([row(second.purchaseId, 5), row(item.purchaseId, 5)])).status).toBe(409);
+    expect(await received(friend, oneDay)).toEqual([]);
+    expect((await purchases()).map(({ qty }: { qty: number }) => qty)).toEqual([2, 2, 2]);
+  });
+
+  test("空や重なりのある依頼と、持ち主でない人からの依頼は断る", async () => {
+    expect((await batch([])).status).toBe(400);
+    expect((await batch([row(item.purchaseId), row(item.purchaseId)])).status).toBe(400);
+    expect((await batch([row(item.purchaseId)], third, friend)).status).toBe(403);
+  });
+});
+
 describe("依頼と返事", () => {
   test("承諾すると受託者のイベントに出て、買った記録が依頼者の購入に残り、受け渡しまで通る", async () => {
     const { id } = await request();

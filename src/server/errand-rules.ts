@@ -10,3 +10,6 @@ export type ErrandStatus = (typeof ERRAND_STATUSES)[number];
 
 /** 依頼先の候補の理由。勧める順に、同じサークル・同じブロック・その日に参加。 */
 export const CANDIDATE_REASONS = ["circle", "block", "day"] as const;
+
+/** まとめて頼める件数。 */
+export const ERRANDS_AT_ONCE_MAX = 100;

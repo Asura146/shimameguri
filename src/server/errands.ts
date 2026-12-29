@@ -117,7 +117,7 @@ async function readReceived(db: Database, eventId: string, userId: string) {
     db,
     [...new Set(shown.map(({ item }) => item.exhibitId))].map((id) => ({ id })),
   );
-  return shown.map(({ purchaseId: _, ...row }) => ({
+  return shown.map((row) => ({
     ...withSpace(row),
     // 取り消されたあとの購入は依頼者だけのものなので、誰がいくらで買ったかは見せない。
     ...(row.requestStatus === "cancelled" && { status: "planned" as const, paidAmount: null, recordedAt: null }),
@@ -146,9 +146,7 @@ export async function errandsOf(db: Database, purchaseIds: string[]) {
     const mine = rows.filter((row) => row.purchaseId === purchaseId);
     const active = mine.find(({ requestStatus }) => requestStatus === "pending" || requestStatus === "accepted");
     const shown = active ?? (mine[0]?.requestStatus === "declined" ? mine[0] : undefined);
-    if (!shown) return null;
-    const { purchaseId: _, ...errand } = shown;
-    return errand;
+    return shown ?? null;
   };
 }
 

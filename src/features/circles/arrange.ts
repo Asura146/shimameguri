@@ -2,7 +2,7 @@ import { normalizeSpace, type Space } from "@/lib/parser/space";
 
 type Exhibit = {
   id: string;
-  dayId: string;
+  dayId: string | null;
   spaceRaw: string;
   space: Space | null;
   visitOrder: number | null;
@@ -34,7 +34,7 @@ export function arrange<T extends Exhibit>(
     search,
     sort,
     ranks,
-  }: { dayIds: string[]; hall: string; search: string; sort: SortKey; ranks: Map<string, number> },
+  }: { dayIds: (string | null)[]; hall: string; search: string; sort: SortKey; ranks: Map<string, number> },
 ): T[] {
   const words = search.split(/\s+/).filter(Boolean);
   const found = exhibits.filter(

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import type { VenueMap } from "./api";
 import { pageScale } from "./page-size";
-import { pinLooks } from "./pin-look";
+import { askedLook, pinLooks } from "./pin-look";
 import { applyPinChanges, mapsInDay, pagesOf } from "./shown-maps";
+import { spotsInDay, spotsOf } from "./spots";
 
 const pin = (exhibitId: string, x = 0.5) => ({ exhibitId, x, y: 0.5 });
 const map = (id: string, dayId: string | null = null, pins = [pin("ex1")]): VenueMap => ({
@@ -68,6 +69,14 @@ test("ピンの色は、まだ買っていないものを優先して決める",
   expect(["must", "left", "done", "none"].map((id) => priority(id).label)).toEqual(["絶対", "余裕があれば", "未購入なし", "未購入なし"]);
 });
 
+test("頼まれたお使いのピンは四角にし、未購入のものは印も変える", () => {
+  const look = (status: "planned" | "bought", colorBy: "status" | "priority" = "status") =>
+    askedLook(pinLooks([{ status, priority: "must", item: { exhibitId: "ex" } }], colorBy)("ex"));
+  expect(look("planned")).toMatchObject({ mark: "頼", square: true });
+  expect(look("bought")).toMatchObject({ mark: "✓", square: true });
+  expect(look("planned", "priority")).toMatchObject({ mark: "◎", square: true });
+});
+
 test.each([
   ["A4 の横", 842, 595],
   ["正方形", 600, 600],
@@ -77,4 +86,51 @@ test.each([
   expect(Math.max(width, height) * scale).toBeLessThanOrEqual(4096.001);
   expect(Math.max(width, height) * scale).toBeGreaterThan(3900);
   expect(width * height * scale ** 2).toBeLessThanOrEqual(16_000_001);
+});
+
+describe("ピンを置けるもの", () => {
+  const days = [
+    { id: "d1", date: "2026-12-30" },
+    { id: "d2", date: "2026-12-31" },
+  ];
+  const space = (number: number) => ({ hall: "東", block: "ア", number, side: "a" as const });
+  const errand = (exhibitId: string, date: string, number: number, requestStatus = "accepted") => ({
+    requestStatus,
+    date,
+    spaceRaw: "",
+    space: space(number),
+    circleName: exhibitId,
+    requester: { id: "u1", name: "あお" },
+    item: { exhibitId },
+  });
+  const spots = spotsOf({
+    event: { days, template: { hallLabels: ["東"] } },
+    exhibits: [{ id: "own", dayId: "d1", date: days[0].date, spaceRaw: "", space: space(5), circle: { id: "c1", name: "自分", authors: [] } }],
+    errands: [
+      errand("late", days[0].date, 9),
+      errand("early", days[0].date, 1),
+      errand("early", days[0].date, 1),
+      errand("waiting", days[0].date, 2, "pending"),
+      errand("second", days[1].date, 1),
+      errand("other", "2027-01-01", 1),
+    ],
+  } as unknown as Parameters<typeof spotsOf>[0]);
+  const ids = (dayId: string | null, mapDayId: string | null) => spotsInDay(spots, dayId, mapDayId).map(({ id }) => id);
+
+  test("承諾したお使いを配置ごとに1つにまとめ、自分のサークルと日付・スペース順に混ぜる", () => {
+    expect(spots.map(({ id, dayId, circleId, requester }) => [id, dayId, circleId, requester])).toEqual([
+      ["early", "d1", null, "あお"],
+      ["own", "d1", "c1", null],
+      ["late", "d1", null, "あお"],
+      ["second", "d2", null, "あお"],
+      ["other", null, null, "あお"],
+    ]);
+  });
+
+  test("自分のイベントに無い日のお使いは、どの日にも出すが、開催日ごとのマップには置けない", () => {
+    expect(ids(null, null)).toEqual(["early", "own", "late", "second", "other"]);
+    expect(ids("d2", null)).toEqual(["second", "other"]);
+    expect(ids("d2", "d2")).toEqual(["second"]);
+    expect(ids(null, "d1")).toEqual(["early", "own", "late"]);
+  });
 });

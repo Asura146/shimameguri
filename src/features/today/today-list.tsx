@@ -14,6 +14,7 @@ import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { formatDate } from "@/features/events/format";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { ErrandPinLinks } from "@/features/maps/pin-links";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
 import { isMine } from "@/features/purchases/summary";
@@ -36,7 +37,7 @@ export function TodayListPage() {
   );
 }
 
-function List({ event, exhibits, purchases, errands }: LoadedEvent) {
+function List({ event, exhibits, purchases, errands, maps }: LoadedEvent) {
   const day = useSelectedDay(event);
   const { kept, keep } = useKept();
   const days = day ? [day] : event.days;
@@ -78,7 +79,7 @@ function List({ event, exhibits, purchases, errands }: LoadedEvent) {
               {inDay.map((card) =>
                 "place" in card ? (
                   <li key={card.place.item.exhibitId}>
-                    <ErrandCard eventId={event.id} {...card} keep={keep} />
+                    <ErrandCard event={event} maps={maps} {...card} keep={keep} />
                   </li>
                 ) : (
                   <li key={card.exhibit.id}>
@@ -97,7 +98,7 @@ function List({ event, exhibits, purchases, errands }: LoadedEvent) {
             {otherDays.map((card) => (
               <li key={card.place.item.exhibitId}>
                 <p>{formatDate(card.place.date)}</p>
-                <ErrandCard eventId={event.id} {...card} keep={keep} />
+                <ErrandCard event={event} maps={maps} {...card} keep={keep} />
               </li>
             ))}
           </ul>
@@ -140,14 +141,16 @@ function OwnCard({
   );
 }
 
-/** 頼まれたお使い。eventId は自分のイベント。 */
+/** 頼まれたお使い。event と maps は自分のもの。 */
 function ErrandCard({
-  eventId,
+  event,
+  maps,
   place,
   errands,
   keep,
 }: {
-  eventId: string;
+  event: LoadedEvent["event"];
+  maps: LoadedEvent["maps"];
   place: LoadedEvent["errands"][number];
   errands: LoadedEvent["errands"];
   keep: (id: string) => void;
@@ -155,10 +158,11 @@ function ErrandCard({
   return (
     <Card className="gap-0 border-primary px-4 pt-2 pb-0">
       <ErrandPlace errand={place} />
+      <ErrandPinLinks event={event} errands={errands} maps={maps} />
       <ul>
         {errands.map((errand) => (
           <li key={errand.id} className="border-t py-3">
-            <TodayRow eventId={eventId} purchase={errand} editable isErrand imageEventId={errand.eventId} onRecord={() => keep(errand.id)}>
+            <TodayRow eventId={event.id} purchase={errand} editable isErrand imageEventId={errand.eventId} onRecord={() => keep(errand.id)}>
               <TermsText {...errand} />
             </TodayRow>
           </li>

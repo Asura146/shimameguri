@@ -4,7 +4,7 @@ import { isMine, priorityRanks } from "@/features/purchases/summary";
 import { PRIORITIES } from "@/server/item-rules";
 
 /** ピンの見た目。色だけに頼らず見分けられるよう、印も付ける。 */
-export type PinLook = { label: string; mark: string; className: string };
+export type PinLook = { label: string; mark: string; className: string; /** 頼まれたお使い。丸ではなく四角にする。 */ square?: boolean };
 
 /** ピンの色分け。担当者での色分けは、担当者を選べるようになってから足す。 */
 export const COLOR_BY = { status: "購入状況", priority: "優先度" } as const;
@@ -30,6 +30,17 @@ export const LOOKS: Record<ColorBy, PinLook[]> = {
   status: [STATUS_LOOKS.left, STATUS_LOOKS.errand, STATUS_LOOKS.bought, STATUS_LOOKS.missed, NOTHING],
   priority: [...PRIORITY_LOOKS, NOT_LEFT],
 };
+
+/** 頼まれたお使いで、まだ買っていないもの。 */
+const ASKED: PinLook = { label: "頼まれた物が未購入", mark: "頼", className: "bg-purple-700 text-white", square: true };
+/** 頼まれたお使いがあるときに、色の説明に足すもの。 */
+export const ASKED_LOOKS: Record<ColorBy, PinLook> = {
+  status: ASKED,
+  priority: { label: "四角は頼まれたお使い", mark: "", className: "bg-white text-foreground", square: true },
+};
+
+/** 頼まれたお使いの見た目。自分の買い物と見分けられるよう四角にし、未購入のものは印と色も変える。 */
+export const askedLook = (look: PinLook): PinLook => (look === STATUS_LOOKS.left ? ASKED : { ...look, square: true });
 
 type Row = Pick<Purchase, "status" | "priority"> & Parameters<typeof isMine>[0] & { item: Pick<Purchase["item"], "exhibitId"> };
 

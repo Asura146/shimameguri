@@ -11,12 +11,15 @@ import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { ListedExhibit, LoadedEvent } from "@/features/circles/api";
+import type { LoadedEvent } from "@/features/circles/api";
 import { arrange } from "@/features/circles/arrange";
 import { SpaceText } from "@/features/circles/space-text";
+import type { Errand } from "@/features/errands/api";
+import { isAccepted } from "@/features/errands/in-day";
 import type { EventDetail } from "@/features/events/api";
 import { DaySwitch } from "@/features/events/day-switch";
 import { useEventParams } from "@/features/events/event-params";
+import { formatDate } from "@/features/events/format";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { useCircles } from "@/features/offline/use-records";
@@ -26,8 +29,9 @@ import { formatSpace } from "@/lib/parser/space";
 import { cn } from "@/lib/utils";
 import { canEdit } from "@/server/group-rules";
 import { deleteMap, deletePin, type Position, putPin, type VenueMap } from "./api";
-import { COLOR_BY, type ColorBy, LOOKS, pinLooks } from "./pin-look";
+import { ASKED_LOOKS, askedLook, COLOR_BY, type ColorBy, LOOKS, pinLooks } from "./pin-look";
 import { applyPinChanges, mapsInDay, pagesOf, type PinChange, pinChange } from "./shown-maps";
+import { type Spot, spotsInDay, spotsOf } from "./spots";
 
 const VenueMapView = dynamic(() => import("./venue-map"), {
   ssr: false,
@@ -55,13 +59,17 @@ export function MapPage() {
   );
 }
 
-const nameOf = ({ space, spaceRaw, circle }: ListedExhibit) =>
-  [space ? formatSpace(space) : spaceRaw, circle.name].filter(Boolean).join(" ");
+const requesterText = (requester: string) => `${requester}さんのお使い`;
+const nameOf = ({ space, spaceRaw, circle, requester }: Spot) =>
+  [space ? formatSpace(space) : spaceRaw, circle.name, requester && `(${requesterText(requester)})`].filter(Boolean).join(" ");
+const dayText = (event: EventDetail, { dayId, date }: Spot) =>
+  event.days.find(({ id }) => id === dayId)?.label ?? formatDate(date);
 
 function Maps({
   event,
   exhibits,
   purchases,
+  errands,
   maps: loaded,
   readAt,
   wanted,
@@ -85,16 +93,16 @@ function Maps({
   const [error, setError] = useState("");
 
   const page = pages.find(({ imageId }) => imageId === pageId) ?? pages[0];
-  const inDay = exhibits.filter(
-    ({ dayId }) => (!day || dayId === day.id) && (!page?.map.dayId || dayId === page.map.dayId),
-  );
+  const inDay = spotsInDay(spotsOf({ event, exhibits, errands }), day?.id ?? null, page?.map.dayId ?? null);
+  /** 自分の買い物と、承諾したお使い。 */
+  const rows = [...purchases, ...errands.filter(isAccepted)];
   const pinned = page?.pins.flatMap((pin) => {
     const exhibit = inDay.find(({ id }) => id === pin.exhibitId);
     return exhibit ? [{ ...pin, exhibit }] : [];
   });
   const selected = pinned?.find(({ exhibitId }) => exhibitId === selectedId)?.exhibit;
   const placing = inDay.find(({ id }) => id === placingId);
-  const lookOf = pinLooks(purchases, colorBy);
+  const lookOf = pinLooks(rows, colorBy);
 
   const clear = () => {
     setSelectedId(null);
@@ -190,7 +198,7 @@ function Maps({
           x,
           y,
           label: nameOf(exhibit),
-          look: lookOf(exhibitId),
+          look: exhibit.requester === null ? lookOf(exhibitId) : askedLook(lookOf(exhibitId)),
           selected: exhibitId === (selected?.id ?? placingId),
         }))}
         balloon={
@@ -201,7 +209,7 @@ function Maps({
                   <SelectedPin
                     event={event}
                     exhibit={selected}
-                    purchases={purchases.filter(({ item }) => item.exhibitId === selected.id)}
+                    rows={rows.filter(({ item }) => item.exhibitId === selected.id)}
                     editable={editable}
                     disabled={sending}
                     onMove={() => {
@@ -245,7 +253,7 @@ function Maps({
           onCancel={clear}
         />
       )}
-      <Legend colorBy={colorBy} change={setColorBy} />
+      <Legend colorBy={colorBy} change={setColorBy} hasAsked={pinned.some(({ exhibit }) => exhibit.requester !== null)} />
       {newMapLink}
       {mapList}
     </>
@@ -256,34 +264,35 @@ function Maps({
 function SelectedPin({
   event,
   exhibit,
-  purchases,
+  rows,
   editable,
   disabled,
   onMove,
   onRemove,
 }: {
   event: EventDetail;
-  exhibit: ListedExhibit;
-  purchases: Purchase[];
+  exhibit: Spot;
+  rows: (Purchase | Errand)[];
   /** ピンを動かしたり外したりできるか。 */
   editable: boolean;
   disabled: boolean;
   onMove: () => void;
   onRemove: () => void;
 }) {
-  const day = event.days.length > 1 ? event.days.find(({ id }) => id === exhibit.dayId) : undefined;
+  const { circleId, requester } = exhibit;
   return (
     <div role="region" aria-label="選んだピン" className="flex flex-col gap-2 text-base text-foreground">
       <div>
-        {day && <span className="text-sm">{day.label}</span>}
+        {(event.days.length > 1 || !exhibit.dayId) && <span className="text-sm">{dayText(event, exhibit)}</span>}
         <p className="m-0! text-xl font-bold break-words">
           <SpaceText {...exhibit} />
         </p>
         <p className="m-0! font-bold break-words">{exhibit.circle.name}</p>
+        {requester && <p className="m-0! text-sm break-words">{requesterText(requester)}</p>}
       </div>
-      {purchases.length > 0 && (
+      {rows.length > 0 && (
         <ul aria-label="頒布物" className="text-sm">
-          {purchases.map(({ id, item, status, priority }) => (
+          {rows.map(({ id, item, status, priority }) => (
             <li key={id} className="break-words">
               {item.title}({STATUS_LABELS[status]}・{PRIORITY_LABELS[priority]})
             </li>
@@ -291,10 +300,10 @@ function SelectedPin({
         </ul>
       )}
       <Link
-        href={`/events/${event.id}/circles/${exhibit.circle.id}`}
+        href={`/events/${event.id}/${circleId ? `circles/${circleId}` : "errands"}`}
         className={cn(buttonVariants(), "text-primary-foreground!")}
       >
-        サークルを開く
+        {circleId ? "サークルを開く" : "お使いを開く"}
       </Link>
       {editable && (
         <div className="grid grid-cols-2 gap-2">
@@ -319,13 +328,13 @@ function ChooseExhibit({
   onCancel,
 }: {
   event: EventDetail;
-  exhibits: ListedExhibit[];
+  exhibits: Spot[];
   disabled: boolean;
   onChoose: (exhibitId: string) => void;
   onCancel: () => void;
 }) {
   const [search, setSearch] = useState("");
-  const dayIds = event.days.map(({ id }) => id);
+  const dayIds = exhibits.map(({ dayId }) => dayId);
   const found = arrange(exhibits, { dayIds, hall: "", search, sort: "space", ranks: new Map() });
   const showDay = new Set(exhibits.map(({ dayId }) => dayId)).size > 1;
   return (
@@ -356,11 +365,12 @@ function ChooseExhibit({
                   onClick={() => onChoose(exhibit.id)}
                   className="min-h-12 w-full py-2 text-left break-words outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
-                  {showDay && <span className="text-sm">{event.days.find(({ id }) => id === exhibit.dayId)?.label} </span>}
+                  {showDay && <span className="text-sm">{dayText(event, exhibit)} </span>}
                   <span className="font-bold">
                     <SpaceText {...exhibit} />
                   </span>{" "}
                   {exhibit.circle.name}
+                  {exhibit.requester && <span className="block text-sm">{requesterText(exhibit.requester)}</span>}
                 </button>
               </li>
             ))}
@@ -374,7 +384,17 @@ function ChooseExhibit({
 }
 
 /** 色分けの切り替えと、色の説明。 */
-function Legend({ colorBy, change }: { colorBy: ColorBy; change: (colorBy: ColorBy) => void }) {
+function Legend({
+  colorBy,
+  change,
+  hasAsked,
+}: {
+  colorBy: ColorBy;
+  change: (colorBy: ColorBy) => void;
+  /** 頼まれたお使いのピンがあるか。 */
+  hasAsked: boolean;
+}) {
+  const looks = hasAsked ? [...LOOKS[colorBy], ASKED_LOOKS[colorBy]] : LOOKS[colorBy];
   return (
     <div className="flex flex-col gap-2">
       <ToggleGroup
@@ -395,9 +415,9 @@ function Legend({ colorBy, change }: { colorBy: ColorBy; change: (colorBy: Color
         ))}
       </ToggleGroup>
       <ul aria-label="ピンの色の意味" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {LOOKS[colorBy].map(({ label, mark, className }) => (
+        {looks.map(({ label, mark, className, square }) => (
           <li key={label} className="flex items-center gap-1.5">
-            <span aria-hidden className={cn("flex size-5 items-center justify-center rounded-full border text-xs font-bold", className)}>
+            <span aria-hidden className={cn("flex size-5 items-center justify-center border text-xs font-bold", square ? "rounded-sm" : "rounded-full", className)}>
               {mark}
             </span>
             {label}

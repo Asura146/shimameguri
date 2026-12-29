@@ -20,12 +20,12 @@ const BOUNDS_PAD = 0.05;
 /** 吹き出しの中身の幅。狭いスマホでも、右上の拡大ボタンと重ならずに収まる大きさ。 */
 const BALLOON_WIDTH = 216;
 
-const pinIcon = (className: string, mark: string) =>
+const pinIcon = (className: string, mark: string, square = false) =>
   L.divIcon({
     className: "flex! items-center justify-center",
     iconSize: [PIN_SIZE, PIN_SIZE],
     // className と mark は、このアプリで決めたものだけ。利用者が入力した文字は入れない。
-    html: `<span class="flex size-6 items-center justify-center rounded-full border-2 text-sm leading-none font-bold shadow-md ${className}">${mark}</span>`,
+    html: `<span class="flex size-6 items-center justify-center ${square ? "rounded-sm" : "rounded-full"} border-2 text-sm leading-none font-bold shadow-md ${className}">${mark}</span>`,
   });
 
 /**
@@ -147,7 +147,7 @@ export default function VenueMapView({
       L.marker([-y * height, x * width], options).addTo(layer);
     for (const { id, label: name, look, selected, ...at } of pins) {
       const marker = add(at, {
-        icon: pinIcon(`${look.className} ${selected ? "border-white scale-150 ring-4 ring-primary" : "border-white"}`, look.mark),
+        icon: pinIcon(`${look.className} ${selected ? "border-white scale-150 ring-4 ring-primary" : "border-white"}`, look.mark, look.square),
         title: name,
         zIndexOffset: selected ? 10_000 : 0,
       });

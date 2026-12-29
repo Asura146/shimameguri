@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
 import { useAction } from "@/components/use-action";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { type ListedExhibit, loadCircle, type LoadedEvent } from "@/features/circles/api";
+import { loadCircle, type LoadedEvent } from "@/features/circles/api";
 import { SpaceText } from "@/features/circles/space-text";
 import { DaySwitch } from "@/features/events/day-switch";
 import { useEventParams } from "@/features/events/event-params";
@@ -91,37 +91,45 @@ function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "erran
   return (
     <ul aria-label="頼まれたお使い" className="flex flex-col gap-3">
       {groups.map((group) => (
-        <Fragment key={`${group[0].requestStatus}/${group[0].item.exhibitId}`}>
-          {group.length > 1 && group[0].requestStatus === "pending" && (
-            <li>
-              <AcceptAll errands={group} reload={reload} />
-            </li>
-          )}
-          {group.map((errand) => (
-            <li key={errand.id}>
-              <ReceivedCard
-                eventId={event.id}
-                errand={errand}
-                isKnownDay={event.days.some(({ date }) => date === errand.date)}
-                reload={reload}
-              />
-            </li>
-          ))}
-        </Fragment>
+        <li key={group[0].item.exhibitId}>
+          <ReceivedCard event={event} errands={group} reload={reload} />
+        </li>
       ))}
     </ul>
+  );
+}
+
+/** 同じ人から頼まれた、同じ配置のお使い。場所とお品書きは、まとめて1回だけ出す。 */
+function ReceivedCard({ event, errands, reload }: Pick<LoadedEvent, "event" | "errands"> & { reload: () => void }) {
+  const [place] = errands;
+  const waiting = errands.filter(({ requestStatus }) => requestStatus === "pending");
+  return (
+    <Card className="gap-0 px-4 pb-1">
+      <p className="text-sm">
+        {formatDate(place.date)}
+        {!event.days.some(({ date }) => date === place.date) && (
+          <span className="text-destructive">(このイベントに無い日です)</span>
+        )}
+      </p>
+      <ErrandPlace errand={place} />
+      {waiting.length > 1 && <AcceptAll errands={waiting} reload={reload} />}
+      <ul>
+        {errands.map((errand) => (
+          <li key={errand.id} className="flex flex-col gap-2 border-t py-3">
+            <ReceivedRow eventId={event.id} errand={errand} reload={reload} />
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
 /** 同じ人から頼まれた、同じ配置の返事待ちを、まとめて承諾する。 */
 function AcceptAll({ errands, reload }: { errands: Errand[]; reload: () => void }) {
   const { sending, error, run } = useAction();
-  const [{ requester, circleName }] = errands;
+  const [{ circleName }] = errands;
   return (
-    <div className="flex flex-col gap-2 pt-2">
-      <p className="text-sm break-words">
-        {requester.name}さんから「{circleName}」のお使いが{errands.length}件あります
-      </p>
+    <div className="flex flex-col gap-2 pb-3">
       <Button
         aria-label={`「${circleName}」のお使いを${errands.length}件まとめて承諾する`}
         disabled={sending}
@@ -134,16 +142,14 @@ function AcceptAll({ errands, reload }: { errands: Errand[]; reload: () => void 
   );
 }
 
-function ReceivedCard({
+function ReceivedRow({
   eventId,
   errand,
-  isKnownDay,
   reload,
 }: {
   /** 自分のイベント。 */
   eventId: string;
   errand: Errand;
-  isKnownDay: boolean;
   reload: () => void;
 }) {
   const { id, item, requestStatus, requester, status, version, handedOver } = errand;
@@ -151,22 +157,15 @@ function ReceivedCard({
   const answer = (accept: boolean) => void run(() => answerErrand(id, accept, version), reload);
   if (requestStatus === "cancelled") {
     return (
-      <Card className="gap-1 px-4">
+      <>
         <p className="font-bold break-words">{item.title}</p>
-        <p className="text-sm break-words">
-          {requester.name}さんがお使いを取り消しました({formatDate(errand.date)} {errand.circleName})
-        </p>
-      </Card>
+        <p className="text-sm break-words">{requester.name}さんがお使いを取り消しました</p>
+      </>
     );
   }
   return (
-    <Card className="gap-2 px-4">
-      <p className="text-sm">
-        {formatDate(errand.date)}
-        {!isKnownDay && <span className="text-destructive">(このイベントに無い日です)</span>}
-      </p>
-      <ErrandPlace errand={errand} />
-      <div className="flex items-start gap-4 border-t pt-3">
+    <>
+      <div className="flex items-start gap-4">
         {item.imageId && <Thumbnail eventId={errand.eventId} imageId={item.imageId} alt={`${item.title}の画像`} />}
         <div className="min-w-0">
           <p className="font-bold break-words">{item.title}</p>
@@ -204,7 +203,7 @@ function ReceivedCard({
         </>
       )}
       <FieldError>{error}</FieldError>
-    </Card>
+    </>
   );
 }
 
@@ -239,14 +238,16 @@ function Handover({
 
 function Requested({ event, exhibits, purchases, reload }: LoadedEvent & { reload: () => void }) {
   const day = useSelectedDay(event);
-  const rows = exhibits
+  const groups = exhibits
     .filter(({ dayId }) => !day || dayId === day.id)
-    .flatMap((exhibit) =>
-      purchases.flatMap((purchase) =>
-        purchase.item.exhibitId === exhibit.id && purchase.errand ? [{ exhibit, purchase, errand: purchase.errand }] : [],
+    .map((exhibit) => ({
+      exhibit,
+      rows: purchases.flatMap((purchase) =>
+        purchase.item.exhibitId === exhibit.id && purchase.errand ? [{ purchase, errand: purchase.errand }] : [],
       ),
-    );
-  if (rows.length === 0) {
+    }))
+    .filter(({ rows }) => rows.length > 0);
+  if (groups.length === 0) {
     return (
       <p>
         {event.inGroup
@@ -257,24 +258,35 @@ function Requested({ event, exhibits, purchases, reload }: LoadedEvent & { reloa
   }
   return (
     <ul aria-label="頼んだお使い" className="flex flex-col gap-3">
-      {rows.map(({ exhibit, purchase, errand }) => (
-        <li key={purchase.id}>
-          <RequestedCard event={event} exhibit={exhibit} purchase={purchase} errand={errand} reload={reload} />
+      {groups.map(({ exhibit, rows }) => (
+        <li key={exhibit.id}>
+          <Card className="gap-0 px-4 pb-1">
+            <p className="text-sm">{formatDate(exhibit.date)}</p>
+            <p className="text-2xl font-bold break-words">
+              <SpaceText {...exhibit} />
+            </p>
+            <p className="pb-2 font-bold break-words">{exhibit.circle.name}</p>
+            <ul>
+              {rows.map(({ purchase, errand }) => (
+                <li key={purchase.id} className="flex flex-col gap-1 border-t py-3">
+                  <RequestedRow eventId={event.id} purchase={purchase} errand={errand} reload={reload} />
+                </li>
+              ))}
+            </ul>
+          </Card>
         </li>
       ))}
     </ul>
   );
 }
 
-function RequestedCard({
-  event,
-  exhibit,
+function RequestedRow({
+  eventId,
   purchase,
   errand,
   reload,
 }: {
-  event: LoadedEvent["event"];
-  exhibit: ListedExhibit;
+  eventId: string;
   purchase: Purchase;
   errand: NonNullable<Purchase["errand"]>;
   reload: () => void;
@@ -282,10 +294,7 @@ function RequestedCard({
   const { id, item, status } = purchase;
   const isBought = errand.requestStatus === "accepted" && status === "bought";
   return (
-    <Card className="gap-1 px-4">
-      <p className="text-sm break-words">
-        {formatDate(exhibit.date)} <SpaceText {...exhibit} /> {exhibit.circle.name}
-      </p>
+    <>
       <p className="font-bold break-words">{item.title}</p>
       <p className="text-sm">
         <AmountText purchase={purchase} />
@@ -298,7 +307,7 @@ function RequestedCard({
       ) : (
         (errand.requestStatus !== "declined" || status === "planned") && (
           <Link
-            href={requestHref(event.id, id)}
+            href={requestHref(eventId, id)}
             aria-label={`${item.title}の${errand.requestStatus === "declined" ? "お使いをほかの人に頼む" : "お使いを変更・取り消し"}`}
             className={buttonVariants({ variant: "outline" })}
           >
@@ -306,6 +315,6 @@ function RequestedCard({
           </Link>
         )
       )}
-    </Card>
+    </>
   );
 }

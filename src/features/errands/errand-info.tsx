@@ -15,7 +15,9 @@ export function TermsText({ maxPrice, fallback }: Pick<Errand, "maxPrice" | "fal
 
 /** 頼まれた先のサークルと、お品書き。依頼者のサークルの画面は開けないことがあるので、要るものをここに出す。 */
 export function ErrandPlace({ errand }: { errand: Errand }) {
-  const { requester, circleName, eventId, menuImageIds } = errand;
+  const { requester, circleName, eventId } = errand;
+  // 取り消されたあとは、依頼者の画像を見られない。
+  const menuImageIds = errand.requestStatus === "cancelled" ? [] : errand.menuImageIds;
   return (
     <div className="flex flex-col gap-1 pb-2">
       <p className="text-2xl font-bold break-words">

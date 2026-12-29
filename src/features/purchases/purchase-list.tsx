@@ -13,7 +13,7 @@ import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { ErrandPlace, TermsText } from "@/features/errands/errand-info";
-import { errandsInDay, isAccepted } from "@/features/errands/in-day";
+import { errandsInDay, groupReceived, isAccepted } from "@/features/errands/in-day";
 import { ImpulseList } from "@/features/impulse/impulse-list";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
@@ -130,18 +130,24 @@ function ErrandList({ event, errands }: Pick<LoadedEvent, "event" | "errands">) 
     <section className="flex flex-col gap-3">
       <h2 className="font-bold">頼まれたお使い(立替)</h2>
       <ul className="flex flex-col gap-3">
-        {errands.map((errand) => (
-          <li key={errand.id}>
-            <Card className="gap-2 px-4">
-              <ErrandPlace errand={errand} />
-              <div className="border-t pt-3">
-                <p className="font-bold break-words">{errand.item.title}</p>
-                <p className="text-sm">
-                  <AmountText purchase={errand} />
-                </p>
-                <TermsText {...errand} />
-              </div>
-              <RecordFields eventId={event.id} purchase={errand} isErrand />
+        {groupReceived(errands).map((group) => (
+          <li key={group[0].item.exhibitId}>
+            <Card className="gap-0 px-4 pb-1">
+              <ErrandPlace errand={group[0]} />
+              <ul>
+                {group.map((errand) => (
+                  <li key={errand.id} className="flex flex-col gap-2 border-t py-3">
+                    <div>
+                      <p className="font-bold break-words">{errand.item.title}</p>
+                      <p className="text-sm">
+                        <AmountText purchase={errand} />
+                      </p>
+                      <TermsText {...errand} />
+                    </div>
+                    <RecordFields eventId={event.id} purchase={errand} isErrand />
+                  </li>
+                ))}
+              </ul>
             </Card>
           </li>
         ))}

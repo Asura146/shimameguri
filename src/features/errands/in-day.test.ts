@@ -14,13 +14,14 @@ test("選んだ日のお使いを日付で選び、自分のイベントに無�
   expect(datesOf(days[1])).toEqual(["2026-12-31", "2027-01-01"]);
 });
 
-test("返事待ちを先に、同じ配置のお使いが続くようにまとめる", () => {
+test("返事が済んだものも含めて配置ごとにまとめ、返事待ちを先にする", () => {
   const errand = (id: string, requestStatus: "pending" | "accepted", exhibitId: string) => ({ id, requestStatus, item: { exhibitId } });
   const errands = [
     errand("a", "accepted", "x"),
+    errand("e", "accepted", "z"),
     errand("b", "pending", "x"),
     errand("c", "pending", "y"),
     errand("d", "pending", "x"),
   ];
-  expect(groupReceived(errands).map((group) => group.map(({ id }) => id))).toEqual([["b", "d"], ["c"], ["a"]]);
+  expect(groupReceived(errands).map((group) => group.map(({ id }) => id))).toEqual([["b", "d", "a"], ["c"], ["e"]]);
 });

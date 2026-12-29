@@ -13,11 +13,11 @@ export const errandsInDay = <E extends Pick<Errand, "date">>(
 
 const ORDER: Errand["requestStatus"][] = ["pending", "accepted", "cancelled"];
 
-/** 頼まれたお使いを、返事待ちから順に、同じ人の同じ配置のものが続くようにまとめる。 */
+/** 頼まれたお使いを、配置ごとにまとめる。返事待ちのある配置を先に、配置の中でも返事待ちを先にする。 */
 export function groupReceived<E extends Pick<Errand, "requestStatus"> & { item: Pick<Errand["item"], "exhibitId"> }>(errands: E[]) {
   const sorted = errands.toSorted((a, b) => ORDER.indexOf(a.requestStatus) - ORDER.indexOf(b.requestStatus));
   // 配置は依頼者ごとに別なので、配置が同じなら依頼者も同じ。
-  return [...Map.groupBy(sorted, ({ requestStatus, item }) => `${requestStatus}/${item.exhibitId}`).values()];
+  return [...Map.groupBy(sorted, ({ item }) => item.exhibitId).values()];
 }
 
 /** 自分が買いに行くことになっているもの。 */

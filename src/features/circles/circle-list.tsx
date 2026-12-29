@@ -11,6 +11,7 @@ import { useSelectedDay } from "@/features/events/selected-day";
 import { EventImage } from "@/features/images/event-image";
 import type { Purchase } from "@/features/purchases/api";
 import { isMine, priorityRanks } from "@/features/purchases/summary";
+import { cn } from "@/lib/utils";
 import { canEdit } from "@/server/group-rules";
 import type { ListedExhibit } from "./api";
 import { arrange, hallsOf, type SortKey } from "./arrange";
@@ -51,7 +52,7 @@ export function CircleList({
           <Link href={`/events/${event.id}/circles/new`} className={buttonVariants()}>
             サークルを登録する
           </Link>
-          <Link href={`/events/${event.id}/import`} className={buttonVariants({ variant: "outline" })}>
+          <Link href={`/events/${event.id}/import`} className={cn(buttonVariants({ variant: "outline" }))}>
             お品書きから取り込む
           </Link>
         </>

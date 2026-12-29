@@ -7,6 +7,7 @@ import type { EventDetail } from "@/features/events/api";
 import { formatDate, formatYen, parseYen } from "@/features/events/format";
 import type { Buying } from "@/features/purchases/api";
 import { parseQty } from "@/features/purchases/parse-qty";
+import { cn } from "@/lib/utils";
 import { ERRAND_FALLBACKS } from "@/server/errand-rules";
 import { BUDGET_MAX } from "@/server/event-rules";
 import { QTY_MAX } from "@/server/item-rules";
@@ -48,7 +49,7 @@ export function NoCandidates({ event, date }: { event: EventDetail; date: string
           ? `${formatDate(date)} に参加するメンバーがいません。`
           : "お使いは、グループのメンバーに頼めます。先に、このイベントをグループに共有してください。"}
       </p>
-      <Link href="/" className={buttonVariants({ variant: "outline" })}>
+      <Link href="/" className={cn(buttonVariants({ variant: "outline" }))}>
         グループの一覧へ
       </Link>
     </>

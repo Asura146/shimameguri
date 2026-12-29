@@ -2,6 +2,7 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import type { EventDetail } from "@/features/events/api";
 import type { Purchase } from "@/features/purchases/api";
+import { cn } from "@/lib/utils";
 
 export const requestHref = (eventId: string, purchaseId: string) => `/events/${eventId}/purchases/${purchaseId}/errand`;
 
@@ -26,7 +27,7 @@ export function BatchLink({ event, circleId, exhibitId, purchases }: {
   return (
     <Link
       href={`/events/${event.id}/circles/${circleId}/errands?exhibit=${exhibitId}`}
-      className={buttonVariants({ variant: "outline" })}
+      className={cn(buttonVariants({ variant: "outline" }))}
     >
       まとめてお使いを頼む
     </Link>

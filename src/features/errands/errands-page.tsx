@@ -27,6 +27,7 @@ import { AmountText } from "@/features/purchases/amount-text";
 import type { Purchase } from "@/features/purchases/api";
 import { statusText } from "@/features/purchases/labels";
 import { RecordFields } from "@/features/purchases/record-fields";
+import { cn } from "@/lib/utils";
 import { acceptErrands, answerErrand, type Errand, handOver, loadWaitingErrands } from "./api";
 import { ErrandPlace, TermsText } from "./errand-info";
 import { errandsInDay, groupReceived } from "./in-day";
@@ -309,7 +310,7 @@ function RequestedRow({
           <Link
             href={requestHref(eventId, id)}
             aria-label={`${item.title}の${errand.requestStatus === "declined" ? "お使いをほかの人に頼む" : "お使いを変更・取り消し"}`}
-            className={buttonVariants({ variant: "outline" })}
+            className={cn(buttonVariants({ variant: "outline" }))}
           >
             {errand.requestStatus === "declined" ? "ほかの人に頼む" : "変更・取り消し"}
           </Link>

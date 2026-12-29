@@ -28,8 +28,12 @@ export function RecordSync() {
   const impulses = useImpulseEntries() ?? [];
   const photos = usePhotoEntries() ?? [];
   const rejected = [
-    ...records.filter(({ state }) => state === "rejected").map(({ title }) => title),
     // 払った記録なので、書き留められるよう金額も出す。
+    ...records
+      .filter(({ state }) => state === "rejected")
+      .map(({ title, paidAmount, isErrand }) =>
+        [isErrand && "お使い", `「${title}」`, paidAmount !== null && formatYen(paidAmount)].filter(Boolean).join(""),
+      ),
     ...impulses
       .filter(({ state }) => state === "rejected")
       .map(({ place, amount }) => `突発購入「${place}」${formatYen(amount)}`),
@@ -57,7 +61,7 @@ export function RecordSync() {
   return (
     <Alert role="alert" className="mx-auto mt-3 flex w-[calc(100%-3rem)] max-w-md items-center justify-between gap-4 border-destructive">
       <AlertDescription className="min-w-0 break-words text-foreground">
-        次の記録は同期できませんでした。ほかの端末で消された可能性があります:
+        次の記録は同期できませんでした。ほかの端末で消されたか、お使いを承諾した人がいるか、お使いが取り消された可能性があります:
         {rejected.join("、")}
       </AlertDescription>
       <Button variant="link" size="inline" onClick={() => discardRejected(userId)}>

@@ -12,15 +12,19 @@ import { DaySwitch } from "@/features/events/day-switch";
 import { useEventParams } from "@/features/events/event-params";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
+import { ErrandPlace, TermsText } from "@/features/errands/errand-info";
+import { errandsInDay, isAccepted } from "@/features/errands/in-day";
 import { ImpulseList } from "@/features/impulse/impulse-list";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
 import { canEdit } from "@/server/group-rules";
 import { PURCHASE_STATUSES } from "@/server/item-rules";
 import type { Purchase } from "./api";
+import { AmountText } from "./amount-text";
 import { STATUS_LABELS } from "./labels";
 import { PurchaseRow } from "./purchase-row";
-import { priorityRanks } from "./summary";
+import { isMine, priorityRanks } from "./summary";
+import { RecordFields } from "./record-fields";
 import { Totals } from "./totals";
 
 export function PurchaseListPage() {
@@ -37,14 +41,14 @@ export function PurchaseListPage() {
   );
 }
 
-function List({ event, exhibits, purchases, impulses }: LoadedEvent) {
+function List({ event, exhibits, purchases, impulses, errands }: LoadedEvent) {
   const day = useSelectedDay(event);
   const [sort, setSort] = useState<SortKey>("space");
   const [status, setStatus] = useState<Purchase["status"] | "">("");
   const days = day ? [day] : event.days;
   const dayIds = days.map(({ id }) => id);
   const shown = status ? purchases.filter((purchase) => purchase.status === status) : purchases;
-  const groups = arrange(exhibits, { dayIds, hall: "", search: "", sort, ranks: priorityRanks(purchases) })
+  const groups = arrange(exhibits, { dayIds, hall: "", search: "", sort, ranks: priorityRanks(purchases.filter(isMine)) })
     .map((exhibit) => ({ exhibit, rows: shown.filter(({ item }) => item.exhibitId === exhibit.id) }))
     .filter(({ rows }) => rows.length > 0);
   const count = groups.reduce((sum, { rows }) => sum + rows.length, 0);
@@ -97,7 +101,7 @@ function List({ event, exhibits, purchases, impulses }: LoadedEvent) {
                     <ul>
                       {rows.map((purchase) => (
                         <li key={purchase.id} className="border-t py-3">
-                          <PurchaseRow eventId={event.id} circleId={exhibit.circle.id} purchase={purchase} editable={canEdit(event.role)} />
+                          <PurchaseRow event={event} circleId={exhibit.circle.id} purchase={purchase} />
                         </li>
                       ))}
                     </ul>
@@ -108,9 +112,40 @@ function List({ event, exhibits, purchases, impulses }: LoadedEvent) {
           </section>
         );
       })}
+      <ErrandList
+        event={event}
+        errands={errandsInDay(errands.filter(isAccepted), event.days, day).filter((errand) => !status || errand.status === status)}
+      />
       {(status === "" || status === "bought") && (
         <ImpulseList event={event} exhibits={exhibits} purchases={purchases} impulses={impulses} />
       )}
     </>
+  );
+}
+
+/** 承諾したお使い。自分の買い物とは分けて出す。 */
+function ErrandList({ event, errands }: Pick<LoadedEvent, "event" | "errands">) {
+  if (errands.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="font-bold">頼まれたお使い(立替)</h2>
+      <ul className="flex flex-col gap-3">
+        {errands.map((errand) => (
+          <li key={errand.id}>
+            <Card className="gap-2 px-4">
+              <ErrandPlace errand={errand} />
+              <div className="border-t pt-3">
+                <p className="font-bold break-words">{errand.item.title}</p>
+                <p className="text-sm">
+                  <AmountText purchase={errand} />
+                </p>
+                <TermsText {...errand} />
+              </div>
+              <RecordFields eventId={event.id} purchase={errand} isErrand />
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

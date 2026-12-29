@@ -1,5 +1,6 @@
 import { type ReactNode, Suspense } from "react";
 import { CirclePage } from "@/features/circles/circle-detail";
+import { ErrandsPage } from "@/features/errands/errands-page";
 import { EventHome } from "@/features/events/event-home";
 import { EventChildBackLink, EventHomeBackLink } from "@/features/groups/event-back-link";
 import { ImpulsePage, TodayBackLink } from "@/features/impulse/impulse-page";
@@ -46,6 +47,12 @@ export const PurchasesScreen = () => (
 export const ImpulseScreen = () => (
   <Screen back={<TodayBackLink />} title="突発購入">
     <ImpulsePage />
+  </Screen>
+);
+
+export const ErrandsScreen = () => (
+  <Screen back={<EventChildBackLink />} title="お使い">
+    <ErrandsPage />
   </Screen>
 );
 

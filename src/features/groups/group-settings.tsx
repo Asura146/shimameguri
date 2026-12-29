@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelectOption } from "@/components/ui/native-select";
+import { useAction } from "@/components/use-action";
 import { useSending } from "@/components/use-sending";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { LoadStatus, StaleNotice } from "@/features/events/load-status";
@@ -30,22 +31,6 @@ import {
 } from "./api";
 import { EventSelect, type MyEvents, SharedNotice } from "./event-select";
 import { inviteUrl } from "./pending-invite";
-
-/** 送信中かどうかと、失敗したときの文。成功したら done を呼ぶ。 */
-function useAction() {
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  const run = async (action: () => Promise<{ id: string } | { error: string } | string | undefined>, done: () => void) => {
-    setError("");
-    setSending(true);
-    const result = await action();
-    setSending(false);
-    const failure = typeof result === "object" ? ("error" in result ? result.error : undefined) : result;
-    if (failure) setError(failure);
-    else done();
-  };
-  return { sending, error, run };
-}
 
 export function GroupSettings() {
   const { groupId } = useParams<{ groupId: string }>();
@@ -145,7 +130,7 @@ function MemberCard({ groupId, member, reload }: { groupId: string; member: Grou
       <p className="font-bold break-words">{member.name}</p>
       <DeleteButton
         title={`「${member.name}」をグループから外しますか?`}
-        description="お互いのリストを見られなくなります。それぞれのイベントは残ります。招待リンクが残っていると、また参加できます。"
+        description="お互いのリストを見られなくなり、返事待ちのお使いは取り消されます。それぞれのイベントと、承諾済みのお使いは残ります。招待リンクが残っていると、また参加できます。"
         action="外す"
         disabled={sending}
         onDelete={() => void run(() => removeMember(groupId, member.userId), reload)}
@@ -177,7 +162,7 @@ function Leave({ group, userId }: { group: GroupDetail; userId: string }) {
     <section className="flex flex-col gap-2">
       <DeleteButton
         title={group.isOwner ? `「${group.name}」を削除しますか?` : `「${group.name}」から抜けますか?`}
-        description={`${group.isOwner ? "全員が" : ""}お互いのリストを見られなくなります。それぞれのイベントは残ります。`}
+        description={`${group.isOwner ? "全員が" : ""}お互いのリストを見られなくなり、返事待ちのお使いは取り消されます。それぞれのイベントと、承諾済みのお使いは残ります。`}
         action={group.isOwner ? "削除する" : "抜ける"}
         disabled={sending}
         onDelete={quit}

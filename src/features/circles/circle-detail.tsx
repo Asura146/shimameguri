@@ -110,12 +110,7 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
                   <ul aria-label="頒布物" className="mt-2 flex flex-col">
                     {rows.map((purchase) => (
                       <li key={purchase.id} className="border-t py-3">
-                        <PurchaseRow
-                          eventId={event.id}
-                          circleId={circle.id}
-                          purchase={purchase}
-                          editable={editable}
-                        />
+                        <PurchaseRow event={event} circleId={circle.id} purchase={purchase} />
                       </li>
                     ))}
                   </ul>

@@ -10,7 +10,7 @@ import type { EventDetail } from "@/features/events/api";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { EventImage } from "@/features/images/event-image";
 import type { Purchase } from "@/features/purchases/api";
-import { priorityRanks } from "@/features/purchases/summary";
+import { isMine, priorityRanks } from "@/features/purchases/summary";
 import { canEdit } from "@/server/group-rules";
 import type { ListedExhibit } from "./api";
 import { arrange, hallsOf, type SortKey } from "./arrange";
@@ -42,7 +42,7 @@ export function CircleList({
   const halls = hallsOf(inDays);
   // 選んだホールが、切り替えた日に無ければ絞り込まない。
   const hall = halls.includes(filter.hall) ? filter.hall : "";
-  const shown = arrange(inDays, { dayIds, hall, search, sort, ranks: priorityRanks(purchases) });
+  const shown = arrange(inDays, { dayIds, hall, search, sort, ranks: priorityRanks(purchases.filter(isMine)) });
 
   return (
     <>

@@ -25,8 +25,11 @@ export function EventHome() {
   // 保存のあとの読み直しで一覧は作り直されるので、絞り込みはここに持つ。
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
-  const { event, exhibits, purchases, impulses } = state.data;
+  const { event, exhibits, purchases, impulses, errands } = state.data;
   const editable = canEdit(event.role);
+  const waiting = errands.filter(({ requestStatus }) => requestStatus === "pending").length;
+  // グループを使っていない人には、お使いへの入口を出さない。
+  const hasErrands = editable && (event.inGroup || errands.length > 0 || purchases.some(({ errand }) => errand));
   return (
     <>
       {state.stale && <StaleNotice retry={retry} />}
@@ -49,7 +52,7 @@ export function EventHome() {
         </div>
       )}
       <DaySwitch event={event} />
-      <Totals event={event} exhibits={exhibits} purchases={purchases} impulses={impulses} />
+      <Totals event={event} exhibits={exhibits} purchases={purchases} impulses={impulses} errands={errands} />
       <div className="grid grid-cols-2 gap-3">
         {editable && (
           <Link href={`/events/${event.id}/today`} className={cn(buttonVariants({ variant: "outline" }))}>
@@ -59,9 +62,14 @@ export function EventHome() {
         <Link href={`/events/${event.id}/purchases`} className={cn(buttonVariants({ variant: "outline" }))}>
           購入リスト
         </Link>
-        <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }), editable && "col-span-2")}>
+        <Link href={`/events/${event.id}/map`} className={cn(buttonVariants({ variant: "outline" }), editable && !hasErrands && "col-span-2")}>
           マップ
         </Link>
+        {hasErrands && (
+          <Link href={`/events/${event.id}/errands`} className={cn(buttonVariants({ variant: waiting > 0 ? "default" : "outline" }))}>
+            お使い{waiting > 0 && `(返事待ち ${waiting})`}
+          </Link>
+        )}
       </div>
       {editable && <DownloadCard eventId={event.id} />}
       <EventInfo event={event} />

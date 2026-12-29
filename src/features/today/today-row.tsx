@@ -1,11 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { formatYen } from "@/features/events/format";
 import { Thumbnail } from "@/features/images/thumbnail";
 import { AmountText } from "@/features/purchases/amount-text";
-import type { Purchase } from "@/features/purchases/api";
+import type { Buying } from "@/features/purchases/api";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/purchases/labels";
 import { plannedAmount } from "@/features/purchases/summary";
 import { useRecord } from "@/features/purchases/use-record";
@@ -15,19 +16,28 @@ export function TodayRow({
   eventId,
   purchase,
   editable,
+  isErrand,
+  imageEventId = eventId,
+  children,
   onRecord,
 }: {
   eventId: string;
-  purchase: Purchase;
+  purchase: Buying;
   /** 記録できるか。 */
   editable: boolean;
+  /** 頼まれたお使いか。 */
+  isErrand?: boolean;
+  /** 画像のあるイベント。お使いでは、依頼者のもの。 */
+  imageEventId?: string;
+  /** 金額の下に足す説明。 */
+  children?: ReactNode;
   /** 記録を始めるときに呼ぶ。 */
   onRecord: () => void;
 }) {
   const { item, priority, status, paidAmount } = purchase;
-  const { recording, error, record } = useRecord(eventId, purchase);
+  const { recording, error, record } = useRecord(eventId, purchase, isErrand);
 
-  const change = (next: Purchase["status"]) => {
+  const change = (next: Buying["status"]) => {
     onRecord();
     // 支払額は予定の金額で埋める。違ったときは、購入リストかサークルの画面で直してもらう。
     record({ status: next, paidAmount: next === "bought" ? plannedAmount(purchase) : null });
@@ -36,12 +46,13 @@ export function TodayRow({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-4">
-        {item.imageId && <Thumbnail eventId={eventId} imageId={item.imageId} alt={`${item.title}の画像`} />}
+        {item.imageId && <Thumbnail eventId={imageEventId} imageId={item.imageId} alt={`${item.title}の画像`} />}
         <div className="min-w-0">
           <p className="text-lg font-bold break-words">{item.title}</p>
           <p>
             <AmountText purchase={purchase} />・{PRIORITY_LABELS[priority]}
           </p>
+          {children}
         </div>
       </div>
       {!editable ? null : status === "planned" ? (

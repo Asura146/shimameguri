@@ -1,0 +1,280 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { DeleteButton } from "@/components/delete-button";
+import { useAction } from "@/components/use-action";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldError } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { type ListedExhibit, loadCircle, type LoadedEvent } from "@/features/circles/api";
+import { SpaceText } from "@/features/circles/space-text";
+import { DaySwitch } from "@/features/events/day-switch";
+import { useEventParams } from "@/features/events/event-params";
+import { formatDate } from "@/features/events/format";
+import { LoadStatus, StaleNotice } from "@/features/events/load-status";
+import { useSelectedDay } from "@/features/events/selected-day";
+import { discardLoaded } from "@/features/events/use-load";
+import { loadGroup } from "@/features/groups/api";
+import { Thumbnail } from "@/features/images/thumbnail";
+import { SyncStatus } from "@/features/offline/sync-status";
+import { useCircles } from "@/features/offline/use-records";
+import { AmountText } from "@/features/purchases/amount-text";
+import type { Purchase } from "@/features/purchases/api";
+import { statusText } from "@/features/purchases/labels";
+import { RecordFields } from "@/features/purchases/record-fields";
+import { answerErrand, type Errand, handOver, loadWaitingErrands } from "./api";
+import { ErrandPlace, TermsText } from "./errand-info";
+import { errandsInDay } from "./in-day";
+import { errandText, requestHref } from "./request-link";
+
+type Tab = "received" | "requested";
+
+/** 依頼と返事のあとに呼ぶ。ほかの画面で前に読んだ内容を出さないようにする。 */
+const discardOthers = () => discardLoaded(loadCircle, loadGroup, loadWaitingErrands);
+
+export function ErrandsPage() {
+  const { eventId } = useEventParams();
+  const { state, retry } = useCircles(eventId);
+  // 頼んだあとに開いたときは、頼んだほうを出す。
+  const wanted: Tab = useSearchParams().get("tab") === "requested" ? "requested" : "received";
+  const [picked, setPicked] = useState<Tab | null>(null);
+  // 画面を離れても状態は残るので、次に開いたときに選び直せるようにする。
+  useEffect(() => () => setPicked(null), []);
+  if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
+  const tab = picked ?? wanted;
+  const { event, errands } = state.data;
+  const waiting = errands.filter(({ requestStatus }) => requestStatus === "pending").length;
+  const reload = () => {
+    discardOthers();
+    retry();
+  };
+  return (
+    <>
+      {state.stale && <StaleNotice retry={retry} />}
+      <DaySwitch event={event} />
+      <ToggleGroup
+        aria-label="お使いの種類"
+        variant="outline"
+        size="lg"
+        value={[tab]}
+        onValueChange={([value]) => {
+          if (value) setPicked(value as Tab);
+        }}
+        className="w-full"
+      >
+        <ToggleGroupItem value="received" className="flex-1">
+          頼まれた{waiting > 0 && `(返事待ち ${waiting})`}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="requested" className="flex-1">
+          頼んだ
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <SyncStatus />
+      {tab === "received" ? (
+        <Received event={event} errands={errands} reload={reload} />
+      ) : (
+        <Requested {...state.data} reload={reload} />
+      )}
+    </>
+  );
+}
+
+const ORDER = ["pending", "accepted", "cancelled"];
+
+function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "errands"> & { reload: () => void }) {
+  const day = useSelectedDay(event);
+  const shown = errandsInDay(errands, event.days, day).toSorted(
+    (a, b) => ORDER.indexOf(a.requestStatus) - ORDER.indexOf(b.requestStatus),
+  );
+  if (shown.length === 0) return <p>頼まれたお使いはありません。</p>;
+  return (
+    <ul aria-label="頼まれたお使い" className="flex flex-col gap-3">
+      {shown.map((errand) => (
+        <li key={errand.id}>
+          <ReceivedCard eventId={event.id} errand={errand} isKnownDay={event.days.some(({ date }) => date === errand.date)} reload={reload} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReceivedCard({
+  eventId,
+  errand,
+  isKnownDay,
+  reload,
+}: {
+  /** 自分のイベント。 */
+  eventId: string;
+  errand: Errand;
+  isKnownDay: boolean;
+  reload: () => void;
+}) {
+  const { id, item, requestStatus, requester, status, version, handedOver } = errand;
+  const { sending, error, run } = useAction();
+  const answer = (accept: boolean) => void run(() => answerErrand(id, accept, version), reload);
+  if (requestStatus === "cancelled") {
+    return (
+      <Card className="gap-1 px-4">
+        <p className="font-bold break-words">{item.title}</p>
+        <p className="text-sm break-words">
+          {requester.name}さんがお使いを取り消しました({formatDate(errand.date)} {errand.circleName})
+        </p>
+      </Card>
+    );
+  }
+  return (
+    <Card className="gap-2 px-4">
+      <p className="text-sm">
+        {formatDate(errand.date)}
+        {!isKnownDay && <span className="text-destructive">(このイベントに無い日です)</span>}
+      </p>
+      <ErrandPlace errand={errand} />
+      <div className="flex items-start gap-4 border-t pt-3">
+        {item.imageId && <Thumbnail eventId={errand.eventId} imageId={item.imageId} alt={`${item.title}の画像`} />}
+        <div className="min-w-0">
+          <p className="font-bold break-words">{item.title}</p>
+          <p className="text-sm">
+            <AmountText purchase={errand} />
+          </p>
+          <TermsText {...errand} />
+        </div>
+      </div>
+      {requestStatus === "pending" ? (
+        <div className="grid grid-cols-2 gap-3">
+          <Button aria-label={`${item.title}のお使いを承諾する`} disabled={sending} onClick={() => answer(true)}>
+            承諾する
+          </Button>
+          <Button aria-label={`${item.title}のお使いを辞退する`} variant="outline" disabled={sending} onClick={() => answer(false)}>
+            辞退する
+          </Button>
+        </div>
+      ) : (
+        <>
+          <RecordFields eventId={eventId} purchase={errand} isErrand />
+          {status === "bought" ? (
+            <Handover errandId={id} title={item.title} handedOver={handedOver} reload={reload} />
+          ) : (
+            <DeleteButton
+              title={`「${item.title}」のお使いを辞退しますか?`}
+              description={`${requester.name}さんは、自分で買うか、ほかの人に頼み直すことになります。`}
+              action="辞退する"
+              disabled={sending}
+              onDelete={() => answer(false)}
+            >
+              やっぱり辞退する
+            </DeleteButton>
+          )}
+        </>
+      )}
+      <FieldError>{error}</FieldError>
+    </Card>
+  );
+}
+
+/** 受け渡しが済んだか。頼んだ人と買った人の、どちらの画面にも置く。 */
+function Handover({
+  errandId,
+  title,
+  handedOver,
+  reload,
+}: {
+  errandId: string;
+  title: string;
+  handedOver: boolean;
+  reload: () => void;
+}) {
+  const { sending, error, run } = useAction();
+  return (
+    <>
+      <Label className="min-h-11 font-normal">
+        <Checkbox
+          aria-label={`${title}を受渡済にする`}
+          checked={handedOver}
+          disabled={sending}
+          onCheckedChange={(checked) => void run(() => handOver(errandId, checked), reload)}
+        />
+        受け渡しが済んだ
+      </Label>
+      <FieldError>{error}</FieldError>
+    </>
+  );
+}
+
+function Requested({ event, exhibits, purchases, reload }: LoadedEvent & { reload: () => void }) {
+  const day = useSelectedDay(event);
+  const rows = exhibits
+    .filter(({ dayId }) => !day || dayId === day.id)
+    .flatMap((exhibit) =>
+      purchases.flatMap((purchase) =>
+        purchase.item.exhibitId === exhibit.id && purchase.errand ? [{ exhibit, purchase, errand: purchase.errand }] : [],
+      ),
+    );
+  if (rows.length === 0) {
+    return (
+      <p>
+        {event.inGroup
+          ? "頼んだお使いはありません。購入リストかサークルの画面で、頒布物ごとに頼めます。"
+          : "頼んだお使いはありません。グループにこのイベントを共有すると、メンバーに頼めるようになります。"}
+      </p>
+    );
+  }
+  return (
+    <ul aria-label="頼んだお使い" className="flex flex-col gap-3">
+      {rows.map(({ exhibit, purchase, errand }) => (
+        <li key={purchase.id}>
+          <RequestedCard event={event} exhibit={exhibit} purchase={purchase} errand={errand} reload={reload} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RequestedCard({
+  event,
+  exhibit,
+  purchase,
+  errand,
+  reload,
+}: {
+  event: LoadedEvent["event"];
+  exhibit: ListedExhibit;
+  purchase: Purchase;
+  errand: NonNullable<Purchase["errand"]>;
+  reload: () => void;
+}) {
+  const { id, item, status } = purchase;
+  const isBought = errand.requestStatus === "accepted" && status === "bought";
+  return (
+    <Card className="gap-1 px-4">
+      <p className="text-sm break-words">
+        {formatDate(exhibit.date)} <SpaceText {...exhibit} /> {exhibit.circle.name}
+      </p>
+      <p className="font-bold break-words">{item.title}</p>
+      <p className="text-sm">
+        <AmountText purchase={purchase} />
+      </p>
+      <TermsText {...errand} />
+      <p className="font-bold break-words">{errandText(errand)}</p>
+      {errand.requestStatus === "accepted" && <p className="text-sm font-bold">{statusText(purchase)}</p>}
+      {isBought ? (
+        <Handover errandId={errand.id} title={item.title} handedOver={errand.handedOver} reload={reload} />
+      ) : (
+        (errand.requestStatus !== "declined" || status === "planned") && (
+          <Link
+            href={requestHref(event.id, id)}
+            aria-label={`${item.title}の${errand.requestStatus === "declined" ? "お使いをほかの人に頼む" : "お使いを変更・取り消し"}`}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            {errand.requestStatus === "declined" ? "ほかの人に頼む" : "変更・取り消し"}
+          </Link>
+        )
+      )}
+    </Card>
+  );
+}

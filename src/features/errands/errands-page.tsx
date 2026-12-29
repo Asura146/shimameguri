@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
 import { useAction } from "@/components/use-action";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -27,9 +27,9 @@ import { AmountText } from "@/features/purchases/amount-text";
 import type { Purchase } from "@/features/purchases/api";
 import { statusText } from "@/features/purchases/labels";
 import { RecordFields } from "@/features/purchases/record-fields";
-import { answerErrand, type Errand, handOver, loadWaitingErrands } from "./api";
+import { acceptErrands, answerErrand, type Errand, handOver, loadWaitingErrands } from "./api";
 import { ErrandPlace, TermsText } from "./errand-info";
-import { errandsInDay } from "./in-day";
+import { errandsInDay, groupReceived } from "./in-day";
 import { errandText, requestHref } from "./request-link";
 
 type Tab = "received" | "requested";
@@ -84,22 +84,53 @@ export function ErrandsPage() {
   );
 }
 
-const ORDER = ["pending", "accepted", "cancelled"];
-
 function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "errands"> & { reload: () => void }) {
   const day = useSelectedDay(event);
-  const shown = errandsInDay(errands, event.days, day).toSorted(
-    (a, b) => ORDER.indexOf(a.requestStatus) - ORDER.indexOf(b.requestStatus),
-  );
-  if (shown.length === 0) return <p>頼まれたお使いはありません。</p>;
+  const groups = groupReceived(errandsInDay(errands, event.days, day));
+  if (groups.length === 0) return <p>頼まれたお使いはありません。</p>;
   return (
     <ul aria-label="頼まれたお使い" className="flex flex-col gap-3">
-      {shown.map((errand) => (
-        <li key={errand.id}>
-          <ReceivedCard eventId={event.id} errand={errand} isKnownDay={event.days.some(({ date }) => date === errand.date)} reload={reload} />
-        </li>
+      {groups.map((group) => (
+        <Fragment key={`${group[0].requestStatus}/${group[0].item.exhibitId}`}>
+          {group.length > 1 && group[0].requestStatus === "pending" && (
+            <li>
+              <AcceptAll errands={group} reload={reload} />
+            </li>
+          )}
+          {group.map((errand) => (
+            <li key={errand.id}>
+              <ReceivedCard
+                eventId={event.id}
+                errand={errand}
+                isKnownDay={event.days.some(({ date }) => date === errand.date)}
+                reload={reload}
+              />
+            </li>
+          ))}
+        </Fragment>
       ))}
     </ul>
+  );
+}
+
+/** 同じ人から頼まれた、同じ配置の返事待ちを、まとめて承諾する。 */
+function AcceptAll({ errands, reload }: { errands: Errand[]; reload: () => void }) {
+  const { sending, error, run } = useAction();
+  const [{ requester, circleName }] = errands;
+  return (
+    <div className="flex flex-col gap-2 pt-2">
+      <p className="text-sm break-words">
+        {requester.name}さんから「{circleName}」のお使いが{errands.length}件あります
+      </p>
+      <Button
+        aria-label={`「${circleName}」のお使いを${errands.length}件まとめて承諾する`}
+        disabled={sending}
+        onClick={() => void run(() => acceptErrands(errands), reload)}
+      >
+        {errands.length}件まとめて承諾する
+      </Button>
+      <FieldError>{error}</FieldError>
+    </div>
   );
 }
 

@@ -142,7 +142,7 @@ function BatchForm(loaded: Loaded) {
             })}
           </ul>
           <p className="text-sm">
-            通知はまだ無いので、頼んだことを相手に伝えてください。相手は1つずつ承諾か辞退をします。承諾されるまでは、自分でも買えます。
+            通知はまだ無いので、頼んだことを相手に伝えてください。相手は、まとめて承諾することも、1つずつ返事をすることもできます。承諾されるまでは、自分でも買えます。
           </p>
           <FieldError>{error}</FieldError>
           <SubmitButton disabled={sending || chosen.length === 0}>{chosen.length}件のお使いを頼む</SubmitButton>

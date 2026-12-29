@@ -11,5 +11,14 @@ export const errandsInDay = <E extends Pick<Errand, "date">>(
   day: Pick<EventDay, "id" | "date"> | null,
 ): E[] => errands.filter(({ date }) => !day || date === day.date || !days.some((other) => other.date === date));
 
+const ORDER: Errand["requestStatus"][] = ["pending", "accepted", "cancelled"];
+
+/** 頼まれたお使いを、返事待ちから順に、同じ人の同じ配置のものが続くようにまとめる。 */
+export function groupReceived<E extends Pick<Errand, "requestStatus"> & { item: Pick<Errand["item"], "exhibitId"> }>(errands: E[]) {
+  const sorted = errands.toSorted((a, b) => ORDER.indexOf(a.requestStatus) - ORDER.indexOf(b.requestStatus));
+  // 配置は依頼者ごとに別なので、配置が同じなら依頼者も同じ。
+  return [...Map.groupBy(sorted, ({ requestStatus, item }) => `${requestStatus}/${item.exhibitId}`).values()];
+}
+
 /** 自分が買いに行くことになっているもの。 */
 export const isAccepted = ({ requestStatus }: Pick<Errand, "requestStatus">) => requestStatus === "accepted";

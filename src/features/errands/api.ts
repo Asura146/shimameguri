@@ -57,6 +57,12 @@ export const cancelErrand = (eventId: string, errandId: string) =>
 export const answerErrand = (errandId: string, accept: boolean, version: number) =>
   save("お使い", () => errandApi.answer.$put({ param: { errandId }, json: { accept, version } }));
 
+/** まとめて承諾する。1つでも内容が変わっていたら、どれも承諾しない。 */
+export const acceptErrands = (errands: Pick<Errand, "id" | "version">[]) =>
+  save("お使い", () =>
+    api.errands.accept.$put({ json: { errands: errands.map(({ id, version }) => ({ id, version })) } }),
+  );
+
 export const handOver = (errandId: string, handedOver: boolean) =>
   save("お使い", () => errandApi.handover.$put({ param: { errandId }, json: { handedOver } }));
 

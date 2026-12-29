@@ -555,6 +555,24 @@ export const paymentChanges = pgTable(
   (table) => [index().on(table.eventId, table.assigneeId), index().on(table.assigneeId), index().on(table.assigneeEventId)],
 );
 
+// --- 通知 ---
+
+/**
+ * 通知の送り先。端末ごとに、ログイン(sessions)に付けて持つ。
+ * ログアウトやパスワードの変更でログインが消えると、一緒に消えて届かなくなる。
+ */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  sessionId: uuid()
+    .primaryKey()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  /** 端末ごとに違う、届けるサービスの URL。 */
+  endpoint: text().notNull().unique(),
+  /** 中身を、その端末だけが読めるように暗号化する鍵。 */
+  p256dh: text().notNull(),
+  auth: text().notNull(),
+  createdAt,
+});
+
 // --- お品書きの取り込み ---
 
 /**

@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { ERRAND_FALLBACKS, ERRAND_STATUSES } from "../errand-rules";
 import { IMAGE_TYPES } from "../image-rules";
 import { IMPORT_ROUTES, IMPORT_STATUSES, type ImportedPost } from "../import-rules";
 import { ITEM_KINDS, PRIORITIES, PURCHASE_SOURCES, PURCHASE_STATUSES } from "../item-rules";
@@ -400,7 +401,7 @@ export const purchases = pgTable(
     source: text({ enum: PURCHASE_SOURCES }).notNull().default("planned"),
     /** 買う予定の頒布物。突発購入では null にし、後から紐づけたものは linkedItemId に入れる。 */
     itemId: uuid().references(() => items.id, { onDelete: "cascade" }),
-    /** 買う人。いまは登録した人だけ。 */
+    /** 買う人。ふだんは登録した人で、お使いを承諾した人がいる間はその人になる。 */
     assigneeId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -441,6 +442,50 @@ export const purchases = pgTable(
       "purchases_source_check",
       sql`(${table.source} = 'planned' and ${table.itemId} is not null) or (${table.source} = 'impulse' and ${table.itemId} is null and ${table.eventId} is not null and ${table.place} is not null and ${table.paidAmount} is not null)`,
     ),
+  ],
+);
+
+// --- お使い ---
+
+/**
+ * お使いの約束。買った記録は purchases に1件だけ持ち、受託者のイベントには写さない。
+ * 依頼者は、購入が入っているイベントの持ち主。1つの購入に何行か付くが、返事待ちと承諾は合わせて1行だけ。
+ */
+export const errands = pgTable(
+  "errands",
+  {
+    /** 端末が決める。送り直しても、同じ依頼が2つできないようにする。 */
+    id: uuid().primaryKey(),
+    purchaseId: uuid()
+      .notNull()
+      .references(() => purchases.id, { onDelete: "cascade" }),
+    /** 頼んだときのグループ。承諾したお使いは、グループが消えても残す。 */
+    groupId: uuid().references(() => groups.id, { onDelete: "set null" }),
+    /** 受託者。 */
+    assigneeId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 当日リストに出す、受託者のイベント。 */
+    assigneeEventId: uuid().references(() => events.id, { onDelete: "set null" }),
+    /** 上限の金額(合計、円)。null は決めていない。 */
+    maxPrice: integer(),
+    fallback: text({ enum: ERRAND_FALLBACKS }).notNull(),
+    status: text("request_status", { enum: ERRAND_STATUSES }).notNull().default("pending"),
+    /** 頼む内容が変わるたびに1増える。古い内容を見たままの承諾を断るために使う。 */
+    version: integer().notNull().default(1),
+    /** 最後に承諾した日時。一度でも承諾した人からは、取り消したあとに届いた「購入済」も受け取る。 */
+    acceptedAt: timestamp({ withTimezone: true }),
+    handedOver: boolean().notNull().default(false),
+    createdAt,
+  },
+  (table) => [
+    uniqueIndex("errands_active_index")
+      .on(table.purchaseId)
+      .where(sql`${table.status} in ('pending', 'accepted')`),
+    index().on(table.purchaseId),
+    index().on(table.groupId),
+    index().on(table.assigneeId),
+    index().on(table.assigneeEventId),
   ],
 );
 

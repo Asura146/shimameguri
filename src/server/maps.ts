@@ -1,9 +1,11 @@
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import * as z from "zod";
-import type { UserEnv } from "./auth";
+import type { EventEnv } from "./auth";
 import type { Database } from "./db";
-import { eventDays, exhibits, mapPages, maps, pins } from "./db/schema";
+import { errands, eventDays, exhibits, items, mapPages, maps, pins, purchases } from "./db/schema";
+import { canEdit } from "./group-rules";
 import { MAP_NAME_MAX, MAP_PAGES_MAX } from "./map-rules";
 import { INVALID, validJson } from "./valid-json";
 
@@ -22,8 +24,44 @@ const position = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).ma
 const MAP_NOT_FOUND = { error: "マップが見つかりません" };
 const PIN_NOT_FOUND = { error: "ピンを置くマップかサークルが見つかりません" };
 
-/** マップを開催日ごとに分けているなら、その日の配置だけをピンにできる。 */
-const sameDay = or(isNull(maps.dayId), eq(maps.dayId, exhibits.dayId));
+/** このイベントの配置。マップを開催日ごとに分けているなら、その日のものだけをピンにできる。 */
+const isOwn = and(eq(exhibits.eventId, maps.eventId), or(isNull(maps.dayId), eq(maps.dayId, exhibits.dayId)));
+
+/**
+ * 承諾したお使いで行く、依頼者の配置。開催日は依頼者のイベントのものなので、日付で合わせる。
+ * 頼む内容が変わって返事待ちに戻ると外れるが、ピンは消さないので、承諾し直せばまた出る。
+ */
+function isErrand(db: Database, userId: string) {
+  const mapDay = alias(eventDays, "map_day");
+  const exhibitDay = alias(eventDays, "exhibit_day");
+  return and(
+    exists(
+      db
+        .select({ id: errands.id })
+        .from(errands)
+        .innerJoin(purchases, eq(purchases.id, errands.purchaseId))
+        .innerJoin(items, eq(items.id, purchases.itemId))
+        .where(
+          and(
+            eq(items.exhibitId, exhibits.id),
+            eq(errands.assigneeEventId, maps.eventId),
+            eq(errands.assigneeId, userId),
+            eq(errands.status, "accepted"),
+          ),
+        ),
+    ),
+    or(
+      isNull(maps.dayId),
+      exists(
+        db
+          .select({ id: mapDay.id })
+          .from(mapDay)
+          .innerJoin(exhibitDay, eq(exhibitDay.date, mapDay.date))
+          .where(and(eq(mapDay.id, maps.dayId), eq(exhibitDay.id, exhibits.dayId))),
+      ),
+    ),
+  );
+}
 
 /** 開催日がこのイベントのものか確かめる。保存が終わるまでの間に、その日が消されないようにもする。 */
 async function lockDay(tx: Database, eventId: string, dayId: string | null) {
@@ -39,7 +77,7 @@ async function lockDay(tx: Database, eventId: string, dayId: string | null) {
 /** 会場マップとピン。開いてよいかどうかは、組み込む側(eventRoutes)が先に確かめる。 */
 export function mapRoutes(getDb: () => Database) {
   return (
-    new Hono<UserEnv>()
+    new Hono<EventEnv>()
       /** 登録した順に、ページとピンも付けて返す。 */
       .get("/:eventId/maps", async (c) => {
         const db = getDb();
@@ -60,6 +98,8 @@ export function mapRoutes(getDb: () => Database) {
           .from(mapPages)
           .where(inArray(mapPages.mapId, mapIds))
           .orderBy(asc(mapPages.pageNo));
+        // 誰のお使いに行くかは持ち主だけのものなので、共有された人には見せない。
+        const pinnable = canEdit(c.get("role")) ? or(isOwn, isErrand(db, c.get("user").id)) : isOwn;
         // 配置の開催日をあとから変えると、マップの日と合わなくなることがあるので、ここでも確かめる。
         const placed = await db
           .select({ pageId: pins.pageId, exhibitId: pins.exhibitId, x: pins.x, y: pins.y })
@@ -67,7 +107,7 @@ export function mapRoutes(getDb: () => Database) {
           .innerJoin(mapPages, eq(mapPages.imageId, pins.pageId))
           .innerJoin(maps, eq(maps.id, mapPages.mapId))
           .innerJoin(exhibits, eq(exhibits.id, pins.exhibitId))
-          .where(and(inArray(maps.id, mapIds), sameDay));
+          .where(and(inArray(maps.id, mapIds), pinnable));
         return c.json(
           rows.map((map) => ({
             ...map,
@@ -151,7 +191,7 @@ export function mapRoutes(getDb: () => Database) {
             .select({ pageId: mapPages.imageId, exhibitId: exhibits.id })
             .from(mapPages)
             .innerJoin(maps, eq(maps.id, mapPages.mapId))
-            .innerJoin(exhibits, and(eq(exhibits.eventId, maps.eventId), sameDay))
+            .innerJoin(exhibits, or(isOwn, isErrand(tx, c.get("user").id)))
             .where(and(eq(maps.eventId, eventId), eq(mapPages.imageId, pageId.data), eq(exhibits.id, exhibitId.data)))
             .for("share");
           if (!pair) return false;
@@ -169,13 +209,14 @@ export function mapRoutes(getDb: () => Database) {
         const exhibitId = z.uuid().safeParse(c.req.param("exhibitId"));
         if (!pageId.success || !exhibitId.success) return c.json(PIN_NOT_FOUND, 404);
         const inEvent = db
-          .select({ id: exhibits.id })
-          .from(exhibits)
-          .where(eq(exhibits.eventId, c.req.param("eventId")));
+          .select({ id: mapPages.imageId })
+          .from(mapPages)
+          .innerJoin(maps, eq(maps.id, mapPages.mapId))
+          .where(eq(maps.eventId, c.req.param("eventId")));
         const deleted = await db
           .delete(pins)
           .where(
-            and(eq(pins.pageId, pageId.data), eq(pins.exhibitId, exhibitId.data), inArray(pins.exhibitId, inEvent)),
+            and(eq(pins.pageId, pageId.data), eq(pins.exhibitId, exhibitId.data), inArray(pins.pageId, inEvent)),
           )
           .returning({ id: pins.exhibitId });
         return deleted.length > 0 ? c.body(null, 204) : c.json(PIN_NOT_FOUND, 404);

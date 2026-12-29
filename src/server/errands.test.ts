@@ -471,3 +471,61 @@ describe("グループを抜けたとき", () => {
     expect(await received()).toMatchObject([{ id, requestStatus: "accepted" }]);
   });
 });
+
+describe("マップのピン", () => {
+  const AT = { x: 0.25, y: 0.75 };
+  const addPage = async (user: User, event: Event, dayId: string | null = null) => {
+    const [mapId, pageId] = [crypto.randomUUID(), crypto.randomUUID()];
+    expect((await send(user, "POST", `${event.path}/maps`, { id: mapId, name: "東", dayId, pageCount: 1 })).status).toBe(201);
+    const picture = await sharp({ create: { width: 80, height: 40, channels: 3, background: "#fff" } }).png().toBuffer();
+    const res = await app.request(`${ORIGIN}/api${event.path}/images/${pageId}?kind=map&targetId=${mapId}&pageNo=1`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", Origin: ORIGIN, Cookie: user.cookie },
+      body: new Uint8Array(picture),
+    });
+    expect(res.status).toBe(200);
+    return pageId;
+  };
+  const pinPath = (event: Event, pageId: string, exhibitId = circle.exhibitId) => `${event.path}/pins/${pageId}/${exhibitId}`;
+  const put = async (user: User, event: Event, pageId: string, exhibitId?: string) =>
+    (await send(user, "PUT", pinPath(event, pageId, exhibitId), AT)).status;
+  const pinsOf = async (user: User, event: Event) =>
+    (await read(user, `${event.path}/maps`)).flatMap((map: { pages: { pins: object[] }[] }) => map.pages.flatMap(({ pins }) => pins));
+
+  test("承諾したお使いの配置を、自分のマップに置いて外せる", async () => {
+    const page = await addPage(friend, theirs);
+    const { id } = await request();
+    expect(await put(friend, theirs, page)).toBe(404);
+    expect((await answer(id, true)).status).toBe(200);
+    expect(await put(friend, theirs, page)).toBe(200);
+    expect(await pinsOf(friend, theirs)).toEqual([{ exhibitId: circle.exhibitId, ...AT }]);
+    // 頼まれていない配置と、頼まれていない人は置けない。
+    const unrelated = await addCircle(owner, mine, "別の店");
+    expect(await put(friend, theirs, page, unrelated.exhibitId)).toBe(404);
+    expect(await put(third, others, await addPage(third, others))).toBe(404);
+    // 依頼者にも、受託者のマップは変えられず、お使いのピンも見せない。
+    expect((await send(owner, "DELETE", pinPath(theirs, page))).status).toBe(403);
+    expect(await pinsOf(owner, theirs)).toEqual([]);
+    // 自分のイベントの URL に、受託者のページの ID を入れても外せない。
+    expect((await send(owner, "DELETE", pinPath(mine, page))).status).toBe(404);
+    expect((await send(friend, "DELETE", pinPath(theirs, page))).status).toBe(204);
+    expect(await pinsOf(friend, theirs)).toEqual([]);
+  });
+
+  test("開催日ごとのマップには、日付の同じ配置だけを置ける", async () => {
+    await accepted();
+    expect(await put(friend, theirs, await addPage(friend, theirs, theirs.dayIds[1]))).toBe(404);
+    expect(await put(friend, theirs, await addPage(friend, theirs, theirs.dayIds[0]))).toBe(200);
+  });
+
+  test("内容が変わって返事待ちになると出なくなり、承諾し直すとまた出る", async () => {
+    const id = await accepted();
+    expect(await put(friend, theirs, await addPage(friend, theirs))).toBe(200);
+    expect((await send(owner, "PUT", `${mine.path}/errands/${id}`, { ...terms, qty: 1, version: 1 })).status).toBe(200);
+    expect(await pinsOf(friend, theirs)).toEqual([]);
+    expect((await answer(id, true, 2)).status).toBe(200);
+    expect(await pinsOf(friend, theirs)).toHaveLength(1);
+    expect((await cancel(id)).status).toBe(204);
+    expect(await pinsOf(friend, theirs)).toEqual([]);
+  });
+});

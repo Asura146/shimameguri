@@ -133,7 +133,8 @@ async function readReceived(db: Database, eventId: string, userId: string) {
         or(isActive, and(eq(errands.status, "cancelled"), isNotNull(errands.acceptedAt))),
       ),
     )
-    .orderBy(asc(eventDays.date), asc(errands.createdAt), asc(errands.id));
+    // まとめて頼んだものは頼んだ時刻が同じなので、依頼者が登録した順に並べる。
+    .orderBy(asc(eventDays.date), asc(errands.createdAt), asc(items.createdAt), asc(errands.id));
   const active = new Set(rows.filter((row) => row.requestStatus !== "cancelled").map((row) => row.purchaseId));
   // 取り消されたあとに頼み直されたものは、新しいほうだけを見せる。
   const shown = rows.filter((row) => row.requestStatus !== "cancelled" || !active.has(row.purchaseId));

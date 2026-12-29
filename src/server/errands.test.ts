@@ -167,6 +167,11 @@ describe("まとめて頼む", () => {
     expect((await batch(errands)).status).toBe(201);
     expect((await batch(errands)).status).toBe(201);
     expect(await received()).toHaveLength(2);
+    // まとめて頼んだものは、登録した順に並ぶ。
+    const more = [await addItem(owner, mine, circle.exhibitId), await addItem(owner, mine, circle.exhibitId), await addItem(owner, mine, circle.exhibitId)];
+    const rows = more.map(({ purchaseId }) => row(purchaseId));
+    expect((await batch(rows.toReversed(), third)).status).toBe(201);
+    expect((await received(third, others)).map(({ id }: { id: string }) => id)).toEqual(rows.map(({ id }) => id));
     expect((await answer(errands[0].id, true)).status).toBe(200);
     expect((await answer(errands[1].id, false)).status).toBe(200);
     const saved: { id: string }[] = await purchases();

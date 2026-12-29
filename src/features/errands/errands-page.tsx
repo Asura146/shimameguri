@@ -22,6 +22,7 @@ import { selectDay, useSelectedDay } from "@/features/events/selected-day";
 import { discardLoaded } from "@/features/events/use-load";
 import { loadGroup } from "@/features/groups/api";
 import { Thumbnail } from "@/features/images/thumbnail";
+import { ErrandPinLinks } from "@/features/maps/pin-links";
 import { SyncStatus } from "@/features/offline/sync-status";
 import { useCircles } from "@/features/offline/use-records";
 import { AmountText } from "@/features/purchases/amount-text";
@@ -90,7 +91,7 @@ export function ErrandsPage() {
         </Link>
       </SyncStatus>
       {tab === "received" ? (
-        <Received event={event} errands={errands} reload={reload} />
+        <Received event={event} errands={errands} maps={state.data.maps} reload={reload} />
       ) : (
         <Requested {...state.data} reload={reload} />
       )}
@@ -98,7 +99,7 @@ export function ErrandsPage() {
   );
 }
 
-function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "errands"> & { reload: () => void }) {
+function Received({ event, errands, maps, reload }: Pick<LoadedEvent, "event" | "errands" | "maps"> & { reload: () => void }) {
   const day = useSelectedDay(event);
   const shown = errandsInDay(errands, event.days, day);
   const groups = groupReceived(shown);
@@ -122,7 +123,7 @@ function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "erran
         <ul aria-label="頼まれたお使い" className="flex flex-col gap-3">
           {groups.map((group) => (
             <li key={group[0].item.exhibitId}>
-              <ReceivedCard event={event} errands={group} reload={reload} />
+              <ReceivedCard event={event} errands={group} maps={maps} reload={reload} />
             </li>
           ))}
         </ul>
@@ -132,7 +133,7 @@ function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "erran
 }
 
 /** 同じ人から頼まれた、同じ配置のお使い。場所とお品書きは、まとめて1回だけ出す。 */
-function ReceivedCard({ event, errands, reload }: Pick<LoadedEvent, "event" | "errands"> & { reload: () => void }) {
+function ReceivedCard({ event, errands, maps, reload }: Pick<LoadedEvent, "event" | "errands" | "maps"> & { reload: () => void }) {
   const [place] = errands;
   const waiting = errands.filter(({ requestStatus }) => requestStatus === "pending");
   return (
@@ -144,6 +145,7 @@ function ReceivedCard({ event, errands, reload }: Pick<LoadedEvent, "event" | "e
         )}
       </p>
       <ErrandPlace errand={place} />
+      <ErrandPinLinks event={event} errands={errands} maps={maps} />
       {waiting.length > 1 && <AcceptAll errands={waiting} reload={reload} />}
       <ul>
         {errands.map((errand) => (

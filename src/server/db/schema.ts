@@ -489,6 +489,72 @@ export const errands = pgTable(
   ],
 );
 
+// --- 立替の精算 ---
+
+/**
+ * 立替の精算。決済はアプリの外で行い、済んだことだけを記録する。
+ * 残りの金額は、お使いで払った額の合計から、取り消していない精算を引いて出す。精算のあとに支払額が変わると、差額が残る。
+ */
+export const settlements = pgTable(
+  "settlements",
+  {
+    /** 端末が決める。送り直しても、同じ精算が2つできないようにする。 */
+    id: uuid().primaryKey(),
+    /** 依頼者のイベント。 */
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** お金を渡した人と受け取った人。ふだんは依頼者から受託者へ、もらい過ぎを返すときは逆になる。 */
+    fromUserId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    toUserId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    amount: integer().notNull(),
+    settledAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** 記録した人。2人のどちらでも記録できる。 */
+    recordedById: uuid().references(() => users.id, { onDelete: "set null" }),
+    /** 取り消しても、履歴として残す。 */
+    cancelledAt: timestamp({ withTimezone: true }),
+    cancelledById: uuid().references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    index().on(table.eventId),
+    index().on(table.fromUserId),
+    index().on(table.toUserId),
+    check("settlements_amount_check", sql`${table.amount} > 0`),
+  ],
+);
+
+/**
+ * お使いで払った額の、変更の履歴。書き換えも削除もしない。
+ * お使いや頒布物が消えても読めるよう、どれのことかは名前で持つ。
+ */
+export const paymentChanges = pgTable(
+  "payment_changes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** 依頼者のイベント。 */
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** 受託者。支払額を記録できるのは、この人だけ。 */
+    assigneeId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    assigneeEventId: uuid().references(() => events.id, { onDelete: "set null" }),
+    title: text().notNull(),
+    statusBefore: text({ enum: PURCHASE_STATUSES }).notNull(),
+    amountBefore: integer(),
+    statusAfter: text({ enum: PURCHASE_STATUSES }).notNull(),
+    amountAfter: integer(),
+    /** サーバに届いた日時。圏外での記録も、残りの金額が変わった順に並ぶ。 */
+    createdAt,
+  },
+  (table) => [index().on(table.eventId, table.assigneeId), index().on(table.assigneeId), index().on(table.assigneeEventId)],
+);
+
 // --- お品書きの取り込み ---
 
 /**

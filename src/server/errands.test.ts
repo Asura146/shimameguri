@@ -191,6 +191,35 @@ describe("まとめて頼む", () => {
     expect((await purchases()).map(({ qty }: { qty: number }) => qty)).toEqual([2, 2, 2]);
   });
 
+  const versionsOf = (rows: { id: string }[]) => rows.map(({ id }) => ({ id, version: 1 }));
+  const acceptAll = (errands: object[], user = friend) => send(user, "PUT", "/errands/accept", { errands });
+
+  test("まとめて承諾でき、送り直しても変わらない", async () => {
+    const second = await addItem(owner, mine, circle.exhibitId);
+    const errands = [row(item.purchaseId), row(second.purchaseId)];
+    await batch(errands);
+    // 頼まれていない人と、頼んだ本人は承諾できない。
+    expect((await acceptAll(versionsOf(errands), third)).status).toBe(404);
+    expect((await acceptAll(versionsOf(errands), owner)).status).toBe(404);
+    expect((await acceptAll([])).status).toBe(400);
+    expect((await acceptAll(versionsOf(errands))).status).toBe(200);
+    expect((await acceptAll(versionsOf(errands))).status).toBe(200);
+    expect(await purchases()).toMatchObject([0, 1].map(() => ({ assigneeId: friend.id, errand: { requestStatus: "accepted" } })));
+    expect((await buy(friend, errands[1].id)).status).toBe(200);
+  });
+
+  test("1つでも内容が変わったり取り消されたりしていたら、どれも承諾しない", async () => {
+    const second = await addItem(owner, mine, circle.exhibitId);
+    const errands = [row(item.purchaseId), row(second.purchaseId)];
+    await batch(errands);
+    const change = { qty: 9, maxPrice: 500, fallback: "contact", version: 1 };
+    expect((await send(owner, "PUT", `${mine.path}/errands/${errands[1].id}`, change)).status).toBe(200);
+    expect((await acceptAll(versionsOf(errands))).status).toBe(409);
+    expect((await cancel(errands[1].id)).status).toBe(204);
+    expect((await acceptAll([{ id: errands[0].id, version: 1 }, { id: errands[1].id, version: 2 }])).status).toBe(409);
+    expect(await received()).toMatchObject([{ id: errands[0].id, requestStatus: "pending" }]);
+  });
+
   test("空や重なりのある依頼と、持ち主でない人からの依頼は断る", async () => {
     expect((await batch([])).status).toBe(400);
     expect((await batch([row(item.purchaseId), row(item.purchaseId)])).status).toBe(400);

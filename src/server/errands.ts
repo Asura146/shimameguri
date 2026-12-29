@@ -57,6 +57,14 @@ const batchInput = requestInput.pick({ groupId: true, assigneeId: true, fallback
 /** version は、画面を開いたときのもの。 */
 const changeInput = errandValues.extend({ version: z.int() });
 const answerInput = z.object({ accept: z.boolean(), version: z.int() });
+/** まとめて承諾するとき。 */
+const acceptInput = z.object({
+  errands: z
+    .array(z.object({ id: z.uuid(), version: z.int() }))
+    .min(1)
+    .max(ERRANDS_AT_ONCE_MAX)
+    .refine((rows) => isUnique(rows.map(({ id }) => id))),
+});
 
 const NOT_FOUND = { error: "お使いが見つかりません" };
 const PURCHASE_NOT_FOUND = { error: "購入が見つかりません" };
@@ -443,6 +451,12 @@ async function saveQty(tx: Database, purchase: LockedPurchase, qty: number) {
   await tx.update(items).set({ version: version + 1 }).where(eq(items.id, purchase.itemId));
 }
 
+/** 承諾し、購入の担当者を受託者にする。 */
+async function acceptErrand(tx: Database, { id, purchaseId, assigneeId }: typeof errands.$inferSelect) {
+  await tx.update(errands).set({ status: "accepted", acceptedAt: new Date() }).where(eq(errands.id, id));
+  await tx.update(purchases).set({ assigneeId }).where(eq(purchases.id, purchaseId));
+}
+
 /** お使いを終わらせ、依頼者が自分で買えるように戻す。 */
 async function endErrand(tx: Database, id: string, purchase: LockedPurchase, status: "cancelled" | "declined") {
   await tx.update(errands).set({ status, handedOver: false }).where(eq(errands.id, id));
@@ -499,14 +513,42 @@ export function errandRoutes(getDb: () => Database) {
             await endErrand(tx, errand.id, purchase, "declined");
             return "saved";
           }
-          await tx.update(errands).set({ status: "accepted", acceptedAt: new Date() }).where(eq(errands.id, errand.id));
-          await tx.update(purchases).set({ assigneeId: userId }).where(eq(purchases.id, purchase.id));
+          await acceptErrand(tx, errand);
           return "saved";
         });
         if (result === "missing") return c.json(NOT_FOUND, 404);
         if (result === "changed") return c.json(CHANGED, 409);
         if (result === "bought") return c.json({ error: "購入済のお使いは辞退できません" }, 422);
         return c.json({ id: id.data });
+      })
+      /** いくつかのお使いを、まとめて承諾する。1つでも内容が変わっていたら、どれも承諾しない。 */
+      .put("/accept", validJson(acceptInput), async (c) => {
+        const input = c.req.valid("json").errands;
+        const ids = input.map(({ id }) => id);
+        const mine = and(inArray(errands.id, ids), eq(errands.assigneeId, c.get("user").id));
+        const result = await getDb().transaction(async (tx) => {
+          const found = await tx.select({ purchaseId: errands.purchaseId }).from(errands).where(mine);
+          if (found.length < ids.length) return "missing";
+          // 購入を、決まった順にまとめて先にロックする。理由は errand-changes.ts を見る。
+          await lockPurchases(
+            tx,
+            inArray(
+              purchases.id,
+              found.map(({ purchaseId }) => purchaseId),
+            ),
+          );
+          const rows = await tx.select().from(errands).where(mine).orderBy(errands.id).for("update");
+          const versions = new Map(input.map(({ id, version }) => [id, version]));
+          // 承諾済みのものは、応答が届かずに送り直したもの。
+          const isReady = ({ id, status, version }: (typeof rows)[number]) =>
+            version === versions.get(id) && (status === "pending" || status === "accepted");
+          if (rows.length < ids.length || !rows.every(isReady)) return "changed";
+          for (const errand of rows) if (errand.status === "pending") await acceptErrand(tx, errand);
+          return "saved";
+        });
+        if (result === "missing") return c.json(NOT_FOUND, 404);
+        if (result === "changed") return c.json(CHANGED, 409);
+        return c.json({ id: ids[0] });
       })
       /**
        * 購入状況と支払額を記録する。決まりは、自分の購入の記録(purchases.ts)と同じ。

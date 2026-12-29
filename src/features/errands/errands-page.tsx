@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
 import { useAction } from "@/components/use-action";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,7 +31,7 @@ import { RecordFields } from "@/features/purchases/record-fields";
 import { cn } from "@/lib/utils";
 import { acceptErrands, answerErrand, type Errand, handOver, loadWaitingErrands } from "./api";
 import { ErrandPlace, TermsText } from "./errand-info";
-import { errandsInDay, groupReceived } from "./in-day";
+import { countWaiting, errandsInDay, groupReceived } from "./in-day";
 import { errandText, requestHref } from "./request-link";
 
 type Tab = "received" | "requested";
@@ -57,7 +58,7 @@ export function ErrandsPage() {
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
   const tab = picked ?? wanted;
   const { event, errands } = state.data;
-  const waiting = errands.filter(({ requestStatus }) => requestStatus === "pending").length;
+  const waiting = countWaiting(errands);
   const reload = () => {
     discardOthers();
     retry();
@@ -99,16 +100,34 @@ export function ErrandsPage() {
 
 function Received({ event, errands, reload }: Pick<LoadedEvent, "event" | "errands"> & { reload: () => void }) {
   const day = useSelectedDay(event);
-  const groups = groupReceived(errandsInDay(errands, event.days, day));
-  if (groups.length === 0) return <p>頼まれたお使いはありません。</p>;
+  const shown = errandsInDay(errands, event.days, day);
+  const groups = groupReceived(shown);
+  // タブの件数は全日程の合計なので、選んだ日に出ていない分があることを知らせる。
+  const waitingElsewhere = countWaiting(errands) - countWaiting(shown);
   return (
-    <ul aria-label="頼まれたお使い" className="flex flex-col gap-3">
-      {groups.map((group) => (
-        <li key={group[0].item.exhibitId}>
-          <ReceivedCard event={event} errands={group} reload={reload} />
-        </li>
-      ))}
-    </ul>
+    <>
+      {waitingElsewhere > 0 && (
+        <Alert className="flex items-center justify-between gap-4 py-1">
+          <AlertDescription className="min-w-0 break-words text-foreground">
+            ほかの日に、返事をしていないお使いが{waitingElsewhere}件あります
+          </AlertDescription>
+          <Button variant="link" size="inline" className="shrink-0" onClick={() => selectDay(event.id, null)}>
+            全日程を見る
+          </Button>
+        </Alert>
+      )}
+      {groups.length === 0 ? (
+        <p>{shown.length < errands.length ? "この日に頼まれたお使いはありません。" : "頼まれたお使いはありません。"}</p>
+      ) : (
+        <ul aria-label="頼まれたお使い" className="flex flex-col gap-3">
+          {groups.map((group) => (
+            <li key={group[0].item.exhibitId}>
+              <ReceivedCard event={event} errands={group} reload={reload} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

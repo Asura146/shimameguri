@@ -22,3 +22,7 @@ export function groupReceived<E extends Pick<Errand, "requestStatus"> & { item: 
 
 /** 自分が買いに行くことになっているもの。 */
 export const isAccepted = ({ requestStatus }: Pick<Errand, "requestStatus">) => requestStatus === "accepted";
+
+/** 返事をしていないお使いの数。 */
+export const countWaiting = (errands: Pick<Errand, "requestStatus">[]) =>
+  errands.filter(({ requestStatus }) => requestStatus === "pending").length;

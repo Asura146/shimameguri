@@ -19,6 +19,14 @@ const ZOOM_MIN = -10;
 const BOUNDS_PAD = 0.05;
 /** 吹き出しの中身の幅。狭いスマホでも、右上の拡大ボタンと重ならずに収まる大きさ。 */
 const BALLOON_WIDTH = 216;
+/** ピンを見せるときに、全体が入る倍率へ足す量。2 で4倍になる。 */
+const PIN_ZOOM = 2;
+/** 吹き出しのまわりに空ける幅。右は、拡大ボタンの分を空ける。 */
+const BALLOON_SPACE = { left: 12, top: 12, right: 60, bottom: 12 };
+/** ピンの真ん中から、吹き出しの先までの高さ。 */
+const BALLOON_OFFSET = 12;
+/** 吹き出しの下に出る、三角の高さ。Leaflet の CSS で決まっている。 */
+const BALLOON_TIP = 20;
 
 const pinIcon = (className: string, mark: string, square = false) =>
   L.divIcon({
@@ -27,6 +35,60 @@ const pinIcon = (className: string, mark: string, square = false) =>
     // className と mark は、このアプリで決めたものだけ。利用者が入力した文字は入れない。
     html: `<span class="flex size-6 items-center justify-center ${square ? "rounded-sm" : "rounded-full"} border-2 text-sm leading-none font-bold shadow-md ${className}">${mark}</span>`,
   });
+
+type Move = { center: L.LatLng; zoom: number; done?: () => void };
+
+/**
+ * 動きを付けて、マップを自動で動かす。Leaflet は拡大縮小の途中の指示を無視するので、
+ * 動いている間に頼まれたら、最後の1つだけを終わってから行う。
+ */
+function autoMover(map: L.Map) {
+  let moving = false;
+  let next: (() => void) | null = null;
+  let onEnd = () => {};
+  const start = ({ center, zoom, done }: Move) => {
+    moving = true;
+    onEnd = () => {
+      moving = false;
+      const following = next ?? done;
+      next = null;
+      following?.();
+    };
+    map.once("moveend", onEnd);
+    map.setView(center, zoom, { animate: true });
+  };
+  /** 動いていなければすぐに、動いていれば終わってから行う。待っていたものがあれば、それは取りやめる。 */
+  const whenStill = (action: () => void) => {
+    if (moving) next = action;
+    else action();
+  };
+  return {
+    isMoving: () => moving,
+    whenStill,
+    moveTo: (move: Move) => whenStill(() => start(move)),
+    /** マップを片付ける前に呼ぶ。片付けると moveend が出るので、そこで次の動きを始めないようにする。 */
+    stop: () => {
+      map.off("moveend", onEnd);
+      // Leaflet は、拡大縮小の途中で片付けると、あとからエラーを出す。止める方法が無いので、内部の印を消す。
+      (map as unknown as { _animatingZoom: boolean })._animatingZoom = false;
+    },
+  };
+}
+
+/** ピンを拡大し、その上の吹き出しが全部見える位置。もっと拡大してあれば、倍率は変えない。 */
+function pinView(map: L.Map, popup: L.Popup): Move {
+  const at = popup.getLatLng()!;
+  const { offsetWidth, offsetHeight } = popup.getElement()!;
+  const zoom = Math.max(map.getZoom(), Math.min(map.getMinZoom() + PIN_ZOOM, map.getMaxZoom()));
+  const size = map.getSize();
+  // できるだけ真ん中に出し、吹き出しがはみ出す分だけずらす。
+  const pin = L.point(
+    Math.max(Math.min(size.x / 2, size.x - BALLOON_SPACE.right - offsetWidth / 2), BALLOON_SPACE.left + offsetWidth / 2),
+    Math.max(size.y / 2, BALLOON_SPACE.top + offsetHeight + BALLOON_TIP + BALLOON_OFFSET),
+  );
+  const center = map.project(at, zoom).subtract(pin).add(size.divideBy(2));
+  return { center: map.unproject(center, zoom), zoom };
+}
 
 /**
  * 会場マップの1ページ。ピンチで拡大縮小でき、押した位置を割合(0〜1)で伝える。
@@ -60,6 +122,7 @@ export default function VenueMapView({
   const { imageId, width, height } = page;
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const moverRef = useRef<ReturnType<typeof autoMover> | null>(null);
   // ほかの画面から戻ったときに、見ていた場所を出す。
   const lastView = useRef<{ center: L.LatLng; zoom: number } | null>(null);
   const saved = useSavedImage(imageId, "full");
@@ -107,7 +170,7 @@ export default function VenueMapView({
     const whole = limitZoom();
     const start = firstFocus();
     if (lastView.current) map.setView(lastView.current.center, lastView.current.zoom, { animate: false });
-    else if (start) map.setView([-start.y * height, start.x * width], whole + 2, { animate: false });
+    else if (start) map.setView([-start.y * height, start.x * width], whole + PIN_ZOOM, { animate: false });
     else map.fitBounds(bounds, { animate: false });
     map.on("resize", limitZoom);
     map.on("click", ({ latlng }) => {
@@ -115,9 +178,12 @@ export default function VenueMapView({
       tap(at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1 ? at : null);
     });
     mapRef.current = map;
+    moverRef.current = autoMover(map);
     return () => {
       lastView.current = { center: map.getCenter(), zoom: map.getZoom() };
       mapRef.current = null;
+      moverRef.current?.stop();
+      moverRef.current = null;
       map.remove();
     };
   }, [width, height]);
@@ -165,12 +231,13 @@ export default function VenueMapView({
   const balloonOpen = balloonPin !== undefined;
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !balloonOpen) return;
-    // 吹き出しを全部見せるためにマップがずれるので、閉じたら元の位置に戻す。自分で動かしていたら、そのままにする。
-    const center = map.getCenter();
+    const mover = moverRef.current;
+    if (!map || !mover || !balloonOpen) return;
+    // ピンを拡大して見せるので、閉じたら元の位置と倍率に戻す。自分で動かしていたら、そのままにする。
+    const before = { center: map.getCenter(), zoom: map.getZoom() };
     let moved = false;
-    const onMove = () => {
-      moved = true;
+    const onMove = ({ type }: L.LeafletEvent) => {
+      if (type === "dragstart" || !mover.isMoving()) moved = true;
     };
     map.on("dragstart zoomstart", onMove);
     // 端のピンでも全部見えるところまで動かせるよう、開いている間は動かせる範囲を決めない。
@@ -179,30 +246,43 @@ export default function VenueMapView({
       // 画面を離れたときは、マップが先に片付いている。
       if (mapRef.current !== map) return;
       map.off("dragstart zoomstart", onMove);
-      map.setMaxBounds(L.latLngBounds([-height, 0], [0, width]).pad(BOUNDS_PAD));
-      if (!moved) map.panTo(center);
+      // 範囲を決めるとマップが動くことがあるので、拡大縮小が終わってからにする。
+      const limit = () => {
+        map.setMaxBounds(L.latLngBounds([-height, 0], [0, width]).pad(BOUNDS_PAD));
+      };
+      if (moved) mover.whenStill(limit);
+      else mover.moveTo({ ...before, done: limit });
     };
   }, [balloonOpen, width, height]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || balloonX === undefined || balloonY === undefined) return;
+    const mover = moverRef.current;
+    if (!map || !mover || balloonX === undefined || balloonY === undefined) return;
     const heightMax = () => map.getSize().y - 80;
     const popup = L.popup({
       className: "[&_.leaflet-popup-content]:m-3! [&_.leaflet-popup-content-wrapper]:rounded-xl!",
       minWidth: BALLOON_WIDTH,
       maxWidth: BALLOON_WIDTH,
       maxHeight: heightMax(),
-      offset: [0, -12],
-      autoPanPaddingTopLeft: [12, 12],
-      // 右は、拡大ボタンの分を空ける。
-      autoPanPaddingBottomRight: [60, 12],
+      offset: [0, -BALLOON_OFFSET],
+      // 拡大の動きと重なるとずれるので、拡大が終わるまでは、吹き出しに合わせて動かさない。
+      autoPan: false,
+      autoPanPaddingTopLeft: [BALLOON_SPACE.left, BALLOON_SPACE.top],
+      autoPanPaddingBottomRight: [BALLOON_SPACE.right, BALLOON_SPACE.bottom],
       closeButton: false,
       closeOnEscapeKey: false,
     })
       .setLatLng([-balloonY * height, balloonX * width])
       .setContent(balloonBox)
       .openOn(map);
+    mover.moveTo({
+      ...pinView(map, popup),
+      done: () => {
+        popup.options.autoPan = true;
+        popup.update();
+      },
+    });
     // 中身の高さが変わったら、ピンの上に出し直す。
     const resized = new ResizeObserver(() => popup.update());
     resized.observe(balloonBox);

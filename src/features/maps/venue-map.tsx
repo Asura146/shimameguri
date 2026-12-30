@@ -36,6 +36,9 @@ const pinIcon = (className: string, mark: string, square = false) =>
     html: `<span class="flex size-6 items-center justify-center ${square ? "rounded-sm" : "rounded-full"} border-2 text-sm leading-none font-bold shadow-md ${className}">${mark}</span>`,
   });
 
+/** 選んだピン。下のマップが読めるように、小さくして透かす。どれかは、吹き出しの先と枠の色で分かる。 */
+const SELECTED_PIN = "scale-75 opacity-50 ring-2 ring-primary";
+
 type Move = { center: L.LatLng; zoom: number; done?: () => void };
 
 /**
@@ -213,7 +216,7 @@ export default function VenueMapView({
       L.marker([-y * height, x * width], options).addTo(layer);
     for (const { id, label: name, look, selected, ...at } of pins) {
       const marker = add(at, {
-        icon: pinIcon(`${look.className} ${selected ? "border-white scale-150 ring-4 ring-primary" : "border-white"}`, look.mark, look.square),
+        icon: pinIcon(`${look.className} border-white ${selected ? SELECTED_PIN : ""}`, look.mark, look.square),
         title: name,
         zIndexOffset: selected ? 10_000 : 0,
       });

@@ -24,12 +24,13 @@ import { LoadStatus, StaleNotice } from "@/features/events/load-status";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { useCircles } from "@/features/offline/use-records";
 import type { Purchase } from "@/features/purchases/api";
-import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/purchases/labels";
+import { isMine } from "@/features/purchases/summary";
 import { formatSpace } from "@/lib/parser/space";
 import { cn } from "@/lib/utils";
 import { canEdit } from "@/server/group-rules";
 import { deleteMap, deletePin, type Position, putPin, type VenueMap } from "./api";
 import { ASKED_LOOKS, askedLook, COLOR_BY, type ColorBy, LOOKS, pinLooks } from "./pin-look";
+import { PinItem } from "./pin-item";
 import { applyPinChanges, mapsInDay, pagesOf, type PinChange, pinChange } from "./shown-maps";
 import { type Spot, spotsInDay, spotsOf } from "./spots";
 
@@ -273,7 +274,7 @@ function SelectedPin({
   event: EventDetail;
   exhibit: Spot;
   rows: (Purchase | Errand)[];
-  /** ピンを動かしたり外したりできるか。 */
+  /** ピンを動かしたり外したり、自分の買い物を記録したりできるか。 */
   editable: boolean;
   disabled: boolean;
   onMove: () => void;
@@ -291,11 +292,16 @@ function SelectedPin({
         {requester && <p className="m-0! text-sm break-words">{requesterText(requester)}</p>}
       </div>
       {rows.length > 0 && (
-        <ul aria-label="頒布物" className="text-sm">
-          {rows.map(({ id, item, status, priority }) => (
-            <li key={id} className="break-words">
-              {item.title}({STATUS_LABELS[status]}・{PRIORITY_LABELS[priority]})
-            </li>
+        <ul aria-label="頒布物" className="flex flex-col gap-3 text-sm">
+          {rows.map((row) => (
+            <PinItem
+              key={row.id}
+              eventId={event.id}
+              purchase={row}
+              // お使いは頼まれた本人なので、いつでも記録できる。自分の買い物は、人に任せている間は見るだけにする。
+              recordable={"errand" in row ? editable && isMine(row) : true}
+              isErrand={!("errand" in row)}
+            />
           ))}
         </ul>
       )}

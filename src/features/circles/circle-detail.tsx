@@ -18,6 +18,8 @@ import { PurchaseRow } from "@/features/purchases/purchase-row";
 import { cn } from "@/lib/utils";
 import { canEdit } from "@/server/group-rules";
 import type { CircleView } from "./api";
+import { missingIn } from "./missing";
+import { MissingTags } from "./missing-tags";
 import { SpaceText } from "./space-text";
 
 export function CirclePage() {
@@ -36,6 +38,7 @@ export function CirclePage() {
 
 function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView & { reload: () => void }) {
   const editable = canEdit(event.role);
+  const missingOf = missingIn({ purchases, maps });
   return (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -96,6 +99,7 @@ function Detail({ event, circle, purchases, impulses, maps, reload }: CircleView
                 <span className="text-2xl font-bold break-words">
                   <SpaceText {...exhibit} />
                 </span>
+                {editable && <MissingTags names={missingOf(exhibit)} />}
                 {exhibit.visitOrder !== null && <span>巡回順: {exhibit.visitOrder}</span>}
                 {exhibit.memo && <p className="break-words whitespace-pre-wrap">{exhibit.memo}</p>}
                 <PinLinks event={event} exhibit={exhibit} maps={maps} />

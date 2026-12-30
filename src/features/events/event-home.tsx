@@ -26,7 +26,7 @@ export function EventHome() {
   // 保存のあとの読み直しで一覧は作り直されるので、絞り込みはここに持つ。
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (state.status !== "ready") return <LoadStatus status={state.status} retry={retry} />;
-  const { event, exhibits, purchases, impulses, errands } = state.data;
+  const { event, exhibits, purchases, impulses, errands, maps } = state.data;
   const editable = canEdit(event.role);
   const waiting = countWaiting(errands);
   // グループを使っていない人には、お使いへの入口を出さない。
@@ -79,6 +79,7 @@ export function EventHome() {
         event={event}
         exhibits={exhibits}
         purchases={purchases}
+        maps={maps}
         filter={filter}
         changeFilter={(change) => setFilter({ ...filter, ...change })}
       />

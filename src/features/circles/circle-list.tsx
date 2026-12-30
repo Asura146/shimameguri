@@ -9,12 +9,15 @@ import { NativeSelectOption } from "@/components/ui/native-select";
 import type { EventDetail } from "@/features/events/api";
 import { useSelectedDay } from "@/features/events/selected-day";
 import { EventImage } from "@/features/images/event-image";
+import type { VenueMap } from "@/features/maps/api";
 import type { Purchase } from "@/features/purchases/api";
 import { isMine, priorityRanks } from "@/features/purchases/summary";
 import { cn } from "@/lib/utils";
 import { canEdit } from "@/server/group-rules";
 import type { ListedExhibit } from "./api";
 import { arrange, hallsOf, type SortKey } from "./arrange";
+import { missingIn } from "./missing";
+import { MissingTags } from "./missing-tags";
 import { SpaceText } from "./space-text";
 
 export type Filter = { search: string; sort: SortKey; hall: string };
@@ -25,12 +28,14 @@ export function CircleList({
   event,
   exhibits,
   purchases,
+  maps,
   filter,
   changeFilter,
 }: {
   event: EventDetail;
   exhibits: ListedExhibit[];
   purchases: Purchase[];
+  maps: VenueMap[];
   filter: Filter;
   changeFilter: (change: Partial<Filter>) => void;
 }) {
@@ -44,6 +49,8 @@ export function CircleList({
   // 選んだホールが、切り替えた日に無ければ絞り込まない。
   const hall = halls.includes(filter.hall) ? filter.hall : "";
   const shown = arrange(inDays, { dayIds, hall, search, sort, ranks: priorityRanks(purchases.filter(isMine)) });
+
+  const missingOf = missingIn({ purchases, maps });
 
   return (
     <>
@@ -97,7 +104,12 @@ export function CircleList({
                 <ul className="flex flex-col gap-3">
                   {rows.map((exhibit) => (
                     <li key={exhibit.id}>
-                      <CircleCard eventId={event.id} exhibit={exhibit} />
+                      <CircleCard
+                        eventId={event.id}
+                        exhibit={exhibit}
+                        // 見るだけの人は登録できないので、知らせない。
+                        missing={canEdit(event.role) ? missingOf(exhibit) : []}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -110,7 +122,7 @@ export function CircleList({
   );
 }
 
-function CircleCard({ eventId, exhibit }: { eventId: string; exhibit: ListedExhibit }) {
+function CircleCard({ eventId, exhibit, missing }: { eventId: string; exhibit: ListedExhibit; missing: string[] }) {
   const { circle, visitOrder, memo } = exhibit;
   return (
     <Link href={`/events/${eventId}/circles/${circle.id}`} className="block rounded-xl">
@@ -134,6 +146,7 @@ function CircleCard({ eventId, exhibit }: { eventId: string; exhibit: ListedExhi
           </span>
         )}
         {memo && <span className="line-clamp-2 text-sm break-words">{memo}</span>}
+        <MissingTags names={missing} />
       </Card>
     </Link>
   );
